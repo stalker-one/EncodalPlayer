@@ -40,21 +40,32 @@ enum class LibrarySort(val label: String) {
   SIZE("File Size"),
 }
 
+data class FolderSummary(
+  val name: String,
+  val fileCount: Int,
+  val videoCount: Int,
+  val imageCount: Int,
+  val audioCount: Int,
+  val totalSizeBytes: Long,
+)
+
 data class LibraryUiState(
   val allItems: List<MediaEntryEntity> = emptyList(),
   val filteredItems: List<MediaEntryEntity> = emptyList(),
   val folders: List<String> = emptyList(),
+  val folderGroups: List<FolderSummary> = emptyList(),
   val selectedFolder: String? = null,
   val selectedFilter: LibraryFilter = LibraryFilter.ALL,
   val sortOrder: LibrarySort = LibrarySort.RECENT,
   val searchQuery: String = "",
   val isGridMode: Boolean = false,
+  val isFoldersView: Boolean = true,
   val isImporting: Boolean = false,
   val lastPlayed: MediaEntryEntity? = null,
   val recentlyPlayed: List<MediaEntryEntity> = emptyList(),
   val streams: List<MediaEntryEntity> = emptyList(),
   val playlists: List<PlaylistWithItems> = emptyList(),
-  val settings: PlayerSettings = PlayerSettings(),
+  val settings: PlayerSettings = PlayerSettings.Default,
   val message: String? = null,
 )
 
@@ -68,6 +79,7 @@ class LibraryViewModel(
   private val sortOrder = MutableStateFlow(LibrarySort.RECENT)
   private val searchQuery = MutableStateFlow("")
   private val isGridMode = MutableStateFlow(false)
+  private val isFoldersView = MutableStateFlow(true)
   private val isImporting = MutableStateFlow(false)
   private val message = MutableStateFlow<String?>(null)
   private val _updateState = MutableStateFlow<UpdateCheckResult>(UpdateCheckResult.Idle)
@@ -95,6 +107,7 @@ class LibraryViewModel(
     val allItems: List<MediaEntryEntity>,
     val filteredItems: List<MediaEntryEntity>,
     val folders: List<String>,
+    val folderGroups: List<FolderSummary>,
     val core: FilterCore,
   )
 
@@ -105,6 +118,13 @@ class LibraryViewModel(
     val playlists: List<PlaylistWithItems>,
   )
 
+  private data class UiFlags(
+    val grid: Boolean,
+    val foldersView: Boolean,
+    val importing: Boolean,
+    val message: String?,
+  )
+
   private val filterCore =
     combine(selectedFolder, selectedFilter, sortOrder, searchQuery) { folder, filter, sort, query ->
       FilterCore(folder, filter, sort, query)
@@ -112,7 +132,22 @@ class LibraryViewModel(
 
   private val processedLibrary =
     combine(repository.allMedia, filterCore) { allItems, core ->
-      val folders = allItems.map { it.folderName }.distinct().sorted()
+      val folderGroups =
+        allItems
+          .groupBy { it.folderName }
+          .entries
+          .sortedBy { it.key.lowercase() }
+          .map { (name, items) ->
+            FolderSummary(
+              name = name,
+              fileCount = items.size,
+              videoCount = items.count { !it.isAudioOnly && !it.isImage && !it.isStream },
+              imageCount = items.count { it.isImage },
+              audioCount = items.count { it.isAudioOnly },
+              totalSizeBytes = items.sumOf { it.fileSizeBytes.coerceAtLeast(0L) },
+            )
+          }
+      val folders = folderGroups.map { it.name }
       val filtered =
         allItems
           .asSequence()
@@ -142,7 +177,7 @@ class LibraryViewModel(
             }
           }
           .toList()
-      ProcessedLibrary(allItems, filtered, folders, core)
+      ProcessedLibrary(allItems, filtered, folders, folderGroups, core)
     }.flowOn(Dispatchers.Default)
 
   private val libraryCollections =
@@ -156,8 +191,8 @@ class LibraryViewModel(
     }
 
   private val uiFlags =
-    combine(isGridMode, isImporting, message) { grid, importing, msg ->
-      Triple(grid, importing, msg)
+    combine(isGridMode, isFoldersView, isImporting, message) { grid, foldersView, importing, msg ->
+      UiFlags(grid, foldersView, importing, msg)
     }
 
   val uiState: StateFlow<LibraryUiState> =
@@ -171,18 +206,20 @@ class LibraryViewModel(
         allItems = processed.allItems,
         filteredItems = processed.filteredItems,
         folders = processed.folders,
+        folderGroups = processed.folderGroups,
         selectedFolder = processed.core.folder,
         selectedFilter = processed.core.filter,
         sortOrder = processed.core.sort,
         searchQuery = processed.core.query,
-        isGridMode = flags.first,
-        isImporting = flags.second,
+        isGridMode = flags.grid,
+        isFoldersView = flags.foldersView,
+        isImporting = flags.importing,
         lastPlayed = collections.lastPlayed,
         recentlyPlayed = collections.recentlyPlayed,
         streams = collections.streams,
         playlists = collections.playlists,
         settings = settings,
-        message = flags.third,
+        message = flags.message,
       )
     }.stateIn(
       scope = viewModelScope,
@@ -208,6 +245,16 @@ class LibraryViewModel(
 
   fun toggleGridMode() {
     isGridMode.value = !isGridMode.value
+  }
+
+  fun toggleFoldersView() {
+    val next = !isFoldersView.value
+    isFoldersView.value = next
+    if (!next) selectedFolder.value = null
+  }
+
+  fun markOnboardingShown() {
+    viewModelScope.launch { preferences.setOnboardingShown(true) }
   }
 
   fun clearMessage() {

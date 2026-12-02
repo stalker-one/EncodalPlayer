@@ -20,14 +20,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PermMedia
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.VideoFile
@@ -68,6 +72,8 @@ import com.example.data.local.PlaylistWithItems
 import com.example.ui.theme.CobaltBlue
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MintAccent
+import com.example.ui.theme.ObsidianBg
+import com.example.ui.viewmodel.FolderSummary
 import com.example.util.ThumbnailHelper
 import com.example.util.formatDuration
 import com.example.util.formatFileSize
@@ -592,5 +598,141 @@ fun AddToPlaylistDialog(
       TextButton(onClick = onCreateNew) { Text("New Playlist") }
     },
     dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+  )
+}
+
+@Composable
+fun FolderSummaryCard(
+  folder: FolderSummary,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Card(
+    colors =
+      CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    shape = RoundedCornerShape(16.dp),
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+        .clip(RoundedCornerShape(16.dp))
+        .clickable(onClick = onClick)
+        .testTag("folder_card_${folder.name}"),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Surface(
+        color = ElectricCyan.copy(alpha = 0.14f),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.size(48.dp),
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          Icon(
+            imageVector = Icons.Default.Folder,
+            contentDescription = null,
+            tint = ElectricCyan,
+            modifier = Modifier.size(28.dp),
+          )
+        }
+      }
+      Spacer(modifier = Modifier.width(12.dp))
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = folder.name,
+          style = MaterialTheme.typography.titleMedium,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        val details = buildList {
+          if (folder.videoCount > 0) add("${folder.videoCount} video(s)")
+          if (folder.imageCount > 0) add("${folder.imageCount} photo(s)")
+          if (folder.audioCount > 0) add("${folder.audioCount} audio")
+          val totalSize = formatFileSize(folder.totalSizeBytes)
+          if (totalSize.isNotEmpty()) add(totalSize)
+        }
+        Text(
+          text =
+            if (details.isNotEmpty()) details.joinToString(" • ")
+            else "${folder.fileCount} item(s)",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+      Icon(
+        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+        contentDescription = "Open folder",
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+  }
+}
+
+@Composable
+fun MediaAccessPromptDialog(
+  onBrowseMediaAndPhotos: () -> Unit,
+  onLinkDeviceFolder: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    icon = {
+      Icon(
+        imageVector = Icons.Default.PermMedia,
+        contentDescription = null,
+        tint = ElectricCyan,
+        modifier = Modifier.size(34.dp),
+      )
+    },
+    title = { Text("Access Your Videos & Media") },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+          text = "Choose how to show your device videos, photos, and audio in Encodal Player:",
+          style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+          text = "• Media & Photos: Select videos and images across all device albums at once without extra permissions.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+          text = "• Link a Folder: Grant persistent access to folders like Movies or Downloads so files appear organized automatically.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = onBrowseMediaAndPhotos,
+        colors =
+          androidx.compose.material3.ButtonDefaults.buttonColors(
+            containerColor = ElectricCyan,
+            contentColor = ObsidianBg,
+          ),
+        modifier = Modifier.testTag("prompt_browse_media_btn"),
+      ) {
+        Icon(Icons.Default.PermMedia, null, modifier = Modifier.size(16.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Media & Photos", fontWeight = FontWeight.Bold)
+      }
+    },
+    dismissButton = {
+      Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        TextButton(
+          onClick = onLinkDeviceFolder,
+          modifier = Modifier.testTag("prompt_link_folder_btn"),
+        ) {
+          Icon(Icons.Default.CreateNewFolder, null, modifier = Modifier.size(16.dp))
+          Spacer(modifier = Modifier.width(4.dp))
+          Text("Link Folder")
+        }
+        TextButton(onClick = onDismiss) { Text("Later") }
+      }
+    },
   )
 }

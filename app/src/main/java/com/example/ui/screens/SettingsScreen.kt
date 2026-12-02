@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,8 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -352,8 +352,11 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(6.dp))
         Text("Default Playback Speed", style = MaterialTheme.typography.titleSmall)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          items(listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)) { spd ->
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { spd ->
             val selected = kotlin.math.abs(settings.defaultPlaybackSpeed - spd) < 0.05f
             FilterChip(
               selected = selected,
@@ -370,8 +373,11 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(6.dp))
         Text("Default Aspect Ratio", style = MaterialTheme.typography.titleSmall)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          items(AspectMode.entries) { mode ->
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          AspectMode.entries.forEach { mode ->
             FilterChip(
               selected = settings.defaultAspectMode == mode,
               onClick = { onDefaultAspectChange(mode) },

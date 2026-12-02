@@ -38,7 +38,28 @@ data class PlayerSettings(
   val useDarkTheme: Boolean = true,
   val linkedFolderUris: Set<String> = emptySet(),
   val githubRepo: String = "stalker-one/EncodalPlayer",
-)
+  val onboardingShown: Boolean = false,
+) {
+  companion object {
+    val Default =
+      PlayerSettings(
+        doubleTapSeekSeconds = 10,
+        defaultPlaybackSpeed = 1.0f,
+        defaultAspectMode = AspectMode.FIT,
+        resumePlayback = true,
+        brightnessGestureEnabled = true,
+        volumeGestureEnabled = true,
+        seekGestureEnabled = true,
+        backgroundPlayEnabled = false,
+        autoPlayNext = true,
+        subtitleFontSizeSp = 18f,
+        useDarkTheme = true,
+        linkedFolderUris = emptySet(),
+        githubRepo = "stalker-one/EncodalPlayer",
+        onboardingShown = false,
+      )
+  }
+}
 
 class PlayerPreferences(private val context: Context) {
 
@@ -56,6 +77,7 @@ class PlayerPreferences(private val context: Context) {
     val USE_DARK_THEME = booleanPreferencesKey("use_dark_theme")
     val LINKED_FOLDERS = stringSetPreferencesKey("linked_folder_uris")
     val GITHUB_REPO = stringPreferencesKey("github_repo")
+    val ONBOARDING_SHOWN = booleanPreferencesKey("onboarding_shown")
   }
 
   val settingsFlow: Flow<PlayerSettings> =
@@ -77,6 +99,7 @@ class PlayerPreferences(private val context: Context) {
         useDarkTheme = prefs[Keys.USE_DARK_THEME] ?: true,
         linkedFolderUris = prefs[Keys.LINKED_FOLDERS] ?: emptySet(),
         githubRepo = prefs[Keys.GITHUB_REPO] ?: "stalker-one/EncodalPlayer",
+        onboardingShown = prefs[Keys.ONBOARDING_SHOWN] ?: false,
       )
     }
 
@@ -140,5 +163,9 @@ class PlayerPreferences(private val context: Context) {
 
   suspend fun setGithubRepo(repo: String) {
     context.playerDataStore.edit { it[Keys.GITHUB_REPO] = repo.trim() }
+  }
+
+  suspend fun setOnboardingShown(shown: Boolean) {
+    context.playerDataStore.edit { it[Keys.ONBOARDING_SHOWN] = shown }
   }
 }

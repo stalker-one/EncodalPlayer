@@ -81,7 +81,7 @@ data class PlayerUiState(
   val sleepTimerSecondsLeft: Int = 0,
   val sleepAtEndOfMedia: Boolean = false,
   val equalizerState: EqualizerUiState = EqualizerUiState(),
-  val settings: PlayerSettings = PlayerSettings(),
+  val settings: PlayerSettings = PlayerSettings.Default,
   val errorMessage: String? = null,
   val statusToast: String? = null,
 )

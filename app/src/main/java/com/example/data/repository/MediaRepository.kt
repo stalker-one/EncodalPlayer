@@ -26,6 +26,7 @@ private data class ScannedDocument(
   val displayName: String,
   val mimeType: String,
   val sizeBytes: Long,
+  val folderName: String,
 )
 
 class MediaRepository(
@@ -127,7 +128,7 @@ class MediaRepository(
           ?: rootDocId.substringAfterLast(':').substringAfterLast('/').ifBlank { "Folder" }
 
       val foundDocs = mutableListOf<ScannedDocument>()
-      scanDocumentDirectory(treeUri, rootDocId, foundDocs, depth = 0)
+      scanDocumentDirectory(treeUri, rootDocId, folderTitle, foundDocs, depth = 0)
       if (foundDocs.isEmpty()) return@withContext 0
 
       // O(1) skip for already-indexed URIs BEFORE opening MediaMetadataRetriever
@@ -144,7 +145,7 @@ class MediaRepository(
                 limiter.withPermit {
                   extractEntryFromUri(
                     uri = doc.uri,
-                    folderName = folderTitle,
+                    folderName = doc.folderName,
                     knownName = doc.displayName.takeIf { it.isNotBlank() },
                     knownMime = doc.mimeType.takeIf { it.isNotBlank() },
                     knownSize = doc.sizeBytes,
@@ -164,6 +165,7 @@ class MediaRepository(
   private fun scanDocumentDirectory(
     treeUri: Uri,
     parentDocId: String,
+    currentFolderName: String,
     outDocs: MutableList<ScannedDocument>,
     depth: Int,
   ) {
@@ -188,7 +190,8 @@ class MediaRepository(
           val displayName = if (nameCol >= 0 && !cursor.isNull(nameCol)) cursor.getString(nameCol) ?: "" else ""
           val sizeBytes = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else 0L
           if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-            scanDocumentDirectory(treeUri, docId, outDocs, depth + 1)
+            val subFolderName = displayName.ifBlank { currentFolderName }
+            scanDocumentDirectory(treeUri, docId, subFolderName, outDocs, depth + 1)
           } else if (isSupportedMediaFile(mime, displayName)) {
             outDocs +=
               ScannedDocument(
@@ -196,6 +199,7 @@ class MediaRepository(
                 displayName = displayName,
                 mimeType = mime,
                 sizeBytes = sizeBytes,
+                folderName = currentFolderName,
               )
           }
         }

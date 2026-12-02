@@ -61,6 +61,7 @@ import com.example.ui.components.AddStreamDialog
 import com.example.ui.components.AddToPlaylistDialog
 import com.example.ui.components.CreatePlaylistDialog
 import com.example.ui.components.ImageViewerDialog
+import com.example.ui.components.MediaAccessPromptDialog
 import com.example.ui.components.MediaInfoDialog
 import com.example.ui.components.StartupSplashOverlay
 import com.example.ui.navigation.LibraryRoute
@@ -362,6 +363,7 @@ private fun EncodalAppShell(
               onSortSelected = { libraryViewModel.setSortOrder(it) },
               onSearchQueryChanged = { libraryViewModel.setSearchQuery(it) },
               onToggleGridMode = { libraryViewModel.toggleGridMode() },
+              onToggleFoldersView = { libraryViewModel.toggleFoldersView() },
               isExpandedWidth = isExpanded,
             )
           }
@@ -498,6 +500,22 @@ private fun EncodalAppShell(
         onToggleFavorite = { libraryViewModel.toggleFavorite(latest) },
         onShowInfo = { mediaForInfo = latest },
         onDismiss = { mediaForImageViewer = null },
+      )
+    }
+
+    if (!showStartupSplash && !libraryState.settings.onboardingShown && libraryState.allItems.isEmpty()) {
+      MediaAccessPromptDialog(
+        onBrowseMediaAndPhotos = {
+          libraryViewModel.markOnboardingShown()
+          videoPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+          )
+        },
+        onLinkDeviceFolder = {
+          libraryViewModel.markOnboardingShown()
+          folderPickerLauncher.launch(null)
+        },
+        onDismiss = { libraryViewModel.markOnboardingShown() },
       )
     }
 

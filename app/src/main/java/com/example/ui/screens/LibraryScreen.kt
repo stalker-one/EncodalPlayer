@@ -1,9 +1,11 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,19 +19,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Link
@@ -75,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.MediaEntryEntity
+import com.example.ui.components.FolderSummaryCard
 import com.example.ui.components.MediaGridCard
 import com.example.ui.components.MediaListCard
 import com.example.ui.theme.CobaltBlue
@@ -104,12 +109,24 @@ fun LibraryScreen(
   onSortSelected: (LibrarySort) -> Unit,
   onSearchQueryChanged: (String) -> Unit,
   onToggleGridMode: () -> Unit,
+  onToggleFoldersView: () -> Unit,
   isExpandedWidth: Boolean,
   modifier: Modifier = Modifier,
 ) {
   var sortMenuOpen by remember { mutableStateOf(false) }
 
-  if (uiState.isGridMode) {
+  BackHandler(enabled = uiState.isFoldersView && uiState.selectedFolder != null) {
+    onFolderSelected(null)
+  }
+
+  val showingFoldersList =
+    uiState.isFoldersView &&
+      uiState.selectedFolder == null &&
+      uiState.searchQuery.isBlank() &&
+      uiState.selectedFilter == LibraryFilter.ALL &&
+      uiState.folderGroups.isNotEmpty()
+
+  if (uiState.isGridMode && !showingFoldersList) {
     LazyVerticalGrid(
       columns = GridCells.Fixed(if (isExpandedWidth) 3 else 2),
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -133,6 +150,7 @@ fun LibraryScreen(
           onSortSelected = onSortSelected,
           onSearchQueryChanged = onSearchQueryChanged,
           onToggleGridMode = onToggleGridMode,
+          onToggleFoldersView = onToggleFoldersView,
         )
       }
 
@@ -177,10 +195,18 @@ fun LibraryScreen(
           onSortSelected = onSortSelected,
           onSearchQueryChanged = onSearchQueryChanged,
           onToggleGridMode = onToggleGridMode,
+          onToggleFoldersView = onToggleFoldersView,
         )
       }
 
-      if (uiState.filteredItems.isEmpty()) {
+      if (showingFoldersList) {
+        items(uiState.folderGroups, key = { "folder_${it.name}" }, contentType = { "folder_card" }) { folder ->
+          FolderSummaryCard(
+            folder = folder,
+            onClick = { onFolderSelected(folder.name) },
+          )
+        }
+      } else if (uiState.filteredItems.isEmpty()) {
         item(contentType = "empty") {
           LibraryEmptyState(
             hasAnyMedia = uiState.allItems.isNotEmpty(),
@@ -221,6 +247,7 @@ private fun LibraryHeaderSection(
   onSortSelected: (LibrarySort) -> Unit,
   onSearchQueryChanged: (String) -> Unit,
   onToggleGridMode: () -> Unit,
+  onToggleFoldersView: () -> Unit,
 ) {
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     // Hero cinema banner
@@ -477,35 +504,63 @@ private fun LibraryHeaderSection(
       }
     }
 
-    // Category filter chips
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      items(LibraryFilter.entries) { filter ->
-        val selected = uiState.selectedFilter == filter
-        FilterChip(
-          selected = selected,
-          onClick = { onFilterSelected(filter) },
-          label = { Text(filter.label) },
-          colors =
-            FilterChipDefaults.filterChipColors(
-              selectedContainerColor = ElectricCyan.copy(alpha = 0.2f),
-              selectedLabelColor = ElectricCyan,
-            ),
-          modifier = Modifier.testTag("filter_chip_${filter.name.lowercase()}"),
-        )
-      }
-    }
+    // Category filter chips + Folders toggle
+    LibraryFilterChipsRow(
+      isFoldersView = uiState.isFoldersView,
+      selectedFilter = uiState.selectedFilter,
+      onToggleFoldersView = onToggleFoldersView,
+      onFilterSelected = onFilterSelected,
+    )
 
-    // Folder chips (when > 1 folder)
-    if (uiState.folders.size > 1) {
-      LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-          FilterChip(
-            selected = uiState.selectedFolder == null,
-            onClick = { onFolderSelected(null) },
-            label = { Text("All Folders") },
+    // Folder breadcrumb when inside a folder in Folders View, or folder chips in flat view
+    if (uiState.isFoldersView && uiState.selectedFolder != null) {
+      Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(12.dp),
+        modifier =
+          Modifier.fillMaxWidth()
+            .border(1.dp, ElectricCyan.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onFolderSelected(null) }
+            .testTag("folder_back_breadcrumb"),
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = "Back to all folders",
+            tint = ElectricCyan,
+            modifier = Modifier.size(20.dp),
+          )
+          Text(
+            text = "All Folders  /  ${uiState.selectedFolder}",
+            style = MaterialTheme.typography.titleSmall,
+            color = ElectricCyan,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+          )
+          Text(
+            text = "${uiState.filteredItems.size} file(s)",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
-        items(uiState.folders) { folder ->
+      }
+    } else if (!uiState.isFoldersView && uiState.folders.size > 1) {
+      Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        FilterChip(
+          selected = uiState.selectedFolder == null,
+          onClick = { onFolderSelected(null) },
+          label = { Text("All Folders") },
+        )
+        uiState.folders.forEach { folder ->
           FilterChip(
             selected = uiState.selectedFolder == folder,
             onClick = { onFolderSelected(if (uiState.selectedFolder == folder) null else folder) },
@@ -513,6 +568,61 @@ private fun LibraryHeaderSection(
           )
         }
       }
+    }
+  }
+}
+
+@Composable
+private fun LibraryFilterChipsRow(
+  isFoldersView: Boolean,
+  selectedFilter: LibraryFilter,
+  onToggleFoldersView: () -> Unit,
+  onFilterSelected: (LibraryFilter) -> Unit,
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    FilterChip(
+      selected = isFoldersView && selectedFilter == LibraryFilter.ALL,
+      onClick = {
+        if (selectedFilter != LibraryFilter.ALL) {
+          onFilterSelected(LibraryFilter.ALL)
+          if (!isFoldersView) onToggleFoldersView()
+        } else {
+          onToggleFoldersView()
+        }
+      },
+      leadingIcon = {
+        Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(16.dp))
+      },
+      label = { Text("Folders") },
+      colors =
+        FilterChipDefaults.filterChipColors(
+          selectedContainerColor = ElectricCyan.copy(alpha = 0.2f),
+          selectedLabelColor = ElectricCyan,
+          selectedLeadingIconColor = ElectricCyan,
+        ),
+      modifier = Modifier.testTag("folders_view_chip"),
+    )
+    LibraryFilter.entries.forEach { filter ->
+      val selected = selectedFilter == filter && (!isFoldersView || filter != LibraryFilter.ALL)
+      FilterChip(
+        selected = selected,
+        onClick = {
+          if (filter == LibraryFilter.ALL && isFoldersView) {
+            onToggleFoldersView()
+          }
+          onFilterSelected(filter)
+        },
+        label = { Text(filter.label) },
+        colors =
+          FilterChipDefaults.filterChipColors(
+            selectedContainerColor = ElectricCyan.copy(alpha = 0.2f),
+            selectedLabelColor = ElectricCyan,
+          ),
+        modifier = Modifier.testTag("filter_chip_${filter.name.lowercase()}"),
+      )
     }
   }
 }
