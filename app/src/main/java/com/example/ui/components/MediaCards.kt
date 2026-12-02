@@ -607,66 +607,75 @@ fun FolderSummaryCard(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val folderTint = when {
+    folder.name.contains("camera", ignoreCase = true) || folder.name.contains("dcim", ignoreCase = true) -> Color(0xFF3B82F6)
+    folder.name.contains("movie", ignoreCase = true) || folder.name.contains("video", ignoreCase = true) -> Color(0xFFFBBF24)
+    folder.name.contains("download", ignoreCase = true) -> Color(0xFF34D399)
+    folder.name.contains("whatsapp", ignoreCase = true) -> Color(0xFF22C55E)
+    folder.name.contains("screen", ignoreCase = true) -> Color(0xFFA78BFA)
+    folder.name.contains("anime", ignoreCase = true) -> Color(0xFFFB7185)
+    else -> ElectricCyan
+  }
   Card(
-    colors =
-      CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    shape = RoundedCornerShape(16.dp),
-    modifier =
-      modifier
-        .fillMaxWidth()
-        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
-        .clip(RoundedCornerShape(16.dp))
-        .clickable(onClick = onClick)
-        .testTag("folder_card_${folder.name}"),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    shape = RoundedCornerShape(17.dp),
+    modifier = modifier
+      .fillMaxWidth()
+      .border(1.dp, folderTint.copy(alpha = 0.22f), RoundedCornerShape(17.dp))
+      .clip(RoundedCornerShape(17.dp))
+      .clickable(onClick = onClick)
+      .testTag("folder_card_${folder.name}"),
   ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-      verticalAlignment = Alignment.CenterVertically,
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(13.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      Surface(
-        color = ElectricCyan.copy(alpha = 0.14f),
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.size(48.dp),
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top,
       ) {
-        Box(contentAlignment = Alignment.Center) {
-          Icon(
-            imageVector = Icons.Default.Folder,
-            contentDescription = null,
-            tint = ElectricCyan,
-            modifier = Modifier.size(28.dp),
+        Surface(
+          color = folderTint.copy(alpha = 0.15f),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.size(44.dp),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Folder, contentDescription = null, tint = folderTint, modifier = Modifier.size(27.dp))
+          }
+        }
+        Surface(color = folderTint.copy(alpha = 0.13f), shape = RoundedCornerShape(7.dp)) {
+          Text(
+            text = "${folder.fileCount} items",
+            color = folderTint,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
           )
         }
       }
-      Spacer(modifier = Modifier.width(12.dp))
-      Column(modifier = Modifier.weight(1f)) {
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
           text = folder.name,
-          style = MaterialTheme.typography.titleMedium,
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.SemiBold,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
         val details = buildList {
-          if (folder.videoCount > 0) add("${folder.videoCount} video(s)")
-          if (folder.imageCount > 0) add("${folder.imageCount} photo(s)")
+          if (folder.videoCount > 0) add("${folder.videoCount} videos")
+          if (folder.imageCount > 0) add("${folder.imageCount} photos")
           if (folder.audioCount > 0) add("${folder.audioCount} audio")
           val totalSize = formatFileSize(folder.totalSizeBytes)
           if (totalSize.isNotEmpty()) add(totalSize)
         }
         Text(
-          text =
-            if (details.isNotEmpty()) details.joinToString(" • ")
-            else "${folder.fileCount} item(s)",
+          text = if (details.isNotEmpty()) details.joinToString(" • ") else "Open folder",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
-          maxLines = 1,
+          maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
       }
-      Icon(
-        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-        contentDescription = "Open folder",
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
     }
   }
 }
