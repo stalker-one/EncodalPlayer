@@ -67,9 +67,9 @@ fun StreamsScreen(
     modifier = modifier.fillMaxSize(),
   ) {
     item {
-      Text("Network Stream", style = MaterialTheme.typography.headlineSmall)
+      Text("Encodal Tube", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
       Text(
-        "Direct playback for HTTP, HTTPS, HLS (.m3u8), DASH (.mpd), and RTSP links",
+        "Watch online media and play HTTP, HLS, DASH, MP4, MKV, and RTSP links",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
