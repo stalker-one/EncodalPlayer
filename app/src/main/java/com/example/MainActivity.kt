@@ -140,6 +140,7 @@ private fun EncodalAppShell(
   onConsumedExternalUri: () -> Unit,
 ) {
   val libraryState by libraryViewModel.uiState.collectAsStateWithLifecycle()
+  val updateState by libraryViewModel.updateState.collectAsStateWithLifecycle()
   val navController = rememberNavController()
   val snackbarHostState = remember { SnackbarHostState() }
 
@@ -327,6 +328,7 @@ private fun EncodalAppShell(
                 documentPickerLauncher.launch(arrayOf("video/*", "audio/*"))
               },
               onOpenFolder = { folderPickerLauncher.launch(null) },
+              onRescanFolders = { libraryViewModel.rescanLinkedFolders() },
               onOpenStreamDialog = { showAddStreamDialog = true },
               onLoadSampleStreams = { libraryViewModel.loadSampleStreams() },
               onPlayMedia = { entry -> navController.navigate(PlayerRoute(mediaId = entry.id)) },
@@ -381,6 +383,7 @@ private fun EncodalAppShell(
           composable<SettingsRoute> {
             SettingsScreen(
               settings = libraryState.settings,
+              updateState = updateState,
               onDoubleTapSeekChange = { libraryViewModel.updateDoubleTapSeek(it) },
               onDefaultSpeedChange = { libraryViewModel.updateDefaultSpeed(it) },
               onDefaultAspectChange = { libraryViewModel.updateDefaultAspect(it) },
@@ -392,6 +395,11 @@ private fun EncodalAppShell(
               onAutoPlayNextChange = { libraryViewModel.setAutoPlayNext(it) },
               onSubtitleFontSizeChange = { libraryViewModel.setSubtitleFontSize(it) },
               onDarkThemeChange = { libraryViewModel.setUseDarkTheme(it) },
+              onOpenFolderPicker = { folderPickerLauncher.launch(null) },
+              onRescanFolders = { libraryViewModel.rescanLinkedFolders() },
+              onUnlinkFolder = { libraryViewModel.unlinkFolder(it) },
+              onUpdateGithubRepo = { libraryViewModel.updateGithubRepo(it) },
+              onCheckForUpdates = { libraryViewModel.checkForUpdates() },
             )
           }
 

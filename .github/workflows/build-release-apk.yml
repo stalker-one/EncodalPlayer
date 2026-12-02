@@ -48,21 +48,21 @@ jobs:
           fi
 
       - name: Build Encodal Player APK
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon -PappVersionCode=${{ github.run_number }}
 
       - name: Prepare APK for release
-        run: cp app/build/outputs/apk/debug/app-debug.apk EncodalPlayer-v1.0.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk EncodalPlayer-v1.0.${{ github.run_number }}.apk
 
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
         with:
           name: EncodalPlayer-APK
-          path: EncodalPlayer-v1.0.apk
+          path: EncodalPlayer-v1.0.${{ github.run_number }}.apk
 
       - name: Publish GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0-build-${{ github.run_number }}
-          name: Encodal Player v1.0 (Build ${{ github.run_number }})
-          body: Automated Android APK build for Encodal Player. Download and install EncodalPlayer-v1.0.apk on your Android device.
-          files: EncodalPlayer-v1.0.apk
+          name: Encodal Player v1.0.${{ github.run_number }}
+          body: Automated Android APK build #${{ github.run_number }} for Encodal Player. Download and install EncodalPlayer-v1.0.${{ github.run_number }}.apk on your Android device.
+          files: EncodalPlayer-v1.0.${{ github.run_number }}.apk

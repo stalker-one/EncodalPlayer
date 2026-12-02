@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.data.local.MediaEntryEntity
+import com.example.util.GitHubUpdateChecker
 import com.example.util.formatDuration
 import com.example.util.formatFileSize
 import com.example.util.formatSignedDelta
@@ -36,5 +37,12 @@ class MediaModelTest {
     val mkv4k = MediaEntryEntity(uri = "content://media/video/movie.mkv", title = "Movie", width = 3840, height = 2160)
     assertEquals("MKV", mkv4k.formatBadge)
     assertEquals("4K", mkv4k.resolutionLabel)
+  }
+
+  @Test
+  fun `parseBuildNumber extracts trailing build number from release tag`() {
+    assertEquals(12, GitHubUpdateChecker.parseBuildNumber("v1.0-build-12"))
+    assertEquals(5, GitHubUpdateChecker.parseBuildNumber("v1.0.5"))
+    assertEquals(null, GitHubUpdateChecker.parseBuildNumber("latest"))
   }
 }

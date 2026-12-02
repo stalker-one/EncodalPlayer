@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -90,6 +91,7 @@ fun LibraryScreen(
   onPickVideos: () -> Unit,
   onOpenDocuments: () -> Unit,
   onOpenFolder: () -> Unit,
+  onRescanFolders: () -> Unit,
   onOpenStreamDialog: () -> Unit,
   onLoadSampleStreams: () -> Unit,
   onPlayMedia: (MediaEntryEntity) -> Unit,
@@ -123,6 +125,7 @@ fun LibraryScreen(
           onPickVideos = onPickVideos,
           onOpenDocuments = onOpenDocuments,
           onOpenFolder = onOpenFolder,
+          onRescanFolders = onRescanFolders,
           onOpenStreamDialog = onOpenStreamDialog,
           onPlayMedia = onPlayMedia,
           onFolderSelected = onFolderSelected,
@@ -166,6 +169,7 @@ fun LibraryScreen(
           onPickVideos = onPickVideos,
           onOpenDocuments = onOpenDocuments,
           onOpenFolder = onOpenFolder,
+          onRescanFolders = onRescanFolders,
           onOpenStreamDialog = onOpenStreamDialog,
           onPlayMedia = onPlayMedia,
           onFolderSelected = onFolderSelected,
@@ -209,6 +213,7 @@ private fun LibraryHeaderSection(
   onPickVideos: () -> Unit,
   onOpenDocuments: () -> Unit,
   onOpenFolder: () -> Unit,
+  onRescanFolders: () -> Unit,
   onOpenStreamDialog: () -> Unit,
   onPlayMedia: (MediaEntryEntity) -> Unit,
   onFolderSelected: (String?) -> Unit,
@@ -427,6 +432,26 @@ private fun LibraryHeaderSection(
                 onSortSelected(sort)
                 onSortMenuChange(false)
               },
+            )
+          }
+        }
+      }
+
+      if (uiState.settings.linkedFolderUris.isNotEmpty()) {
+        Surface(
+          color = MaterialTheme.colorScheme.surfaceContainer,
+          shape = RoundedCornerShape(12.dp),
+          modifier =
+            Modifier.size(48.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .clickable(onClick = onRescanFolders)
+              .testTag("rescan_folders_btn"),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = Icons.Default.Sync,
+              contentDescription = "Rescan linked folders",
+              tint = ElectricCyan,
             )
           }
         }

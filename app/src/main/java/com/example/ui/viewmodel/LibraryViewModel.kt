@@ -10,10 +10,14 @@ import com.example.data.local.PlayerPreferences
 import com.example.data.local.PlayerSettings
 import com.example.data.local.PlaylistWithItems
 import com.example.data.repository.MediaRepository
+import com.example.util.GitHubUpdateChecker
+import com.example.util.UpdateCheckResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -62,6 +66,17 @@ class LibraryViewModel(
   private val isGridMode = MutableStateFlow(false)
   private val isImporting = MutableStateFlow(false)
   private val message = MutableStateFlow<String?>(null)
+  private val _updateState = MutableStateFlow<UpdateCheckResult>(UpdateCheckResult.Idle)
+  val updateState: StateFlow<UpdateCheckResult> = _updateState.asStateFlow()
+
+  init {
+    viewModelScope.launch {
+      val savedFolders = preferences.settingsFlow.first().linkedFolderUris
+      if (savedFolders.isNotEmpty()) {
+        repository.rescanLinkedFolders(savedFolders)
+      }
+    }
+  }
 
   private data class FilterParams(
     val folder: String?,
@@ -230,14 +245,38 @@ class LibraryViewModel(
   fun importFolderTree(treeUri: Uri) {
     viewModelScope.launch {
       isImporting.value = true
+      preferences.addLinkedFolderUri(treeUri.toString())
       val count = repository.importFolderTree(treeUri)
       isImporting.value = false
       message.value =
         if (count > 0) {
-          "Imported $count media file(s) from folder"
+          "Linked folder & added $count media file(s)"
         } else {
-          "No new video or audio files found in folder"
+          "Folder linked — all supported files already in library"
         }
+    }
+  }
+
+  fun rescanLinkedFolders() {
+    viewModelScope.launch {
+      val folders = preferences.settingsFlow.first().linkedFolderUris
+      if (folders.isEmpty()) {
+        message.value = "Link a device folder first to auto-scan videos"
+        return@launch
+      }
+      isImporting.value = true
+      val count = repository.rescanLinkedFolders(folders)
+      isImporting.value = false
+      message.value =
+        if (count > 0) "Found $count new media file(s)"
+        else "All linked folders are up to date"
+    }
+  }
+
+  fun unlinkFolder(uri: String) {
+    viewModelScope.launch {
+      preferences.removeLinkedFolderUri(uri)
+      message.value = "Unlinked folder from auto-scan"
     }
   }
 
@@ -334,6 +373,18 @@ class LibraryViewModel(
 
   fun setUseDarkTheme(dark: Boolean) {
     viewModelScope.launch { preferences.setUseDarkTheme(dark) }
+  }
+
+  fun updateGithubRepo(repo: String) {
+    viewModelScope.launch { preferences.setGithubRepo(repo) }
+  }
+
+  fun checkForUpdates() {
+    viewModelScope.launch {
+      _updateState.value = UpdateCheckResult.Checking
+      val repo = preferences.settingsFlow.first().githubRepo
+      _updateState.value = GitHubUpdateChecker.checkLatestRelease(repo)
+    }
   }
 
   class Factory(

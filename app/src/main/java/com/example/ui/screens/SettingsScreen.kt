@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -12,35 +14,65 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.data.local.AspectMode
 import com.example.data.local.PlayerSettings
 import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.MintAccent
+import com.example.ui.theme.ObsidianBg
+import com.example.util.UpdateCheckResult
 import java.util.Locale
 
 @Composable
 fun SettingsScreen(
   settings: PlayerSettings,
+  updateState: UpdateCheckResult,
   onDoubleTapSeekChange: (Int) -> Unit,
   onDefaultSpeedChange: (Float) -> Unit,
   onDefaultAspectChange: (AspectMode) -> Unit,
@@ -52,8 +84,16 @@ fun SettingsScreen(
   onAutoPlayNextChange: (Boolean) -> Unit,
   onSubtitleFontSizeChange: (Float) -> Unit,
   onDarkThemeChange: (Boolean) -> Unit,
+  onOpenFolderPicker: () -> Unit,
+  onRescanFolders: () -> Unit,
+  onUnlinkFolder: (String) -> Unit,
+  onUpdateGithubRepo: (String) -> Unit,
+  onCheckForUpdates: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val context = LocalContext.current
+  var repoInput by remember(settings.githubRepo) { mutableStateOf(settings.githubRepo) }
+
   LazyColumn(
     contentPadding = PaddingValues(16.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -62,10 +102,222 @@ fun SettingsScreen(
     item {
       Text("Player Settings", style = MaterialTheme.typography.headlineSmall)
       Text(
-        "Customize MX-style gestures, decoding, subtitles, and playback",
+        "Customize MX-style gestures, device folders, subtitles, and GitHub updates",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
+    }
+
+    item {
+      SettingsCard(title = "App Updates (GitHub Releases)") {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column {
+            Text("Installed Version", style = MaterialTheme.typography.titleSmall)
+            Text(
+              "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+              style = MaterialTheme.typography.labelMedium,
+              color = ElectricCyan,
+            )
+          }
+          Button(
+            onClick = {
+              onUpdateGithubRepo(repoInput)
+              onCheckForUpdates()
+            },
+            enabled = updateState !is UpdateCheckResult.Checking,
+            colors =
+              ButtonDefaults.buttonColors(
+                containerColor = ElectricCyan,
+                contentColor = ObsidianBg,
+              ),
+            modifier = Modifier.testTag("check_updates_btn"),
+          ) {
+            if (updateState is UpdateCheckResult.Checking) {
+              CircularProgressIndicator(
+                color = ObsidianBg,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(16.dp),
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Text("Checking...", fontWeight = FontWeight.Bold)
+            } else {
+              Icon(Icons.Default.Refresh, null, modifier = Modifier.size(18.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text("Check Update", fontWeight = FontWeight.Bold)
+            }
+          }
+        }
+
+        OutlinedTextField(
+          value = repoInput,
+          onValueChange = {
+            repoInput = it
+            onUpdateGithubRepo(it)
+          },
+          label = { Text("GitHub Repository (owner/repo)") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("github_repo_input"),
+        )
+
+        when (updateState) {
+          is UpdateCheckResult.UpToDate -> {
+            Surface(
+              color = MintAccent.copy(alpha = 0.14f),
+              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Row(
+                modifier = Modifier.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Icon(Icons.Default.CheckCircle, null, tint = MintAccent)
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    "You are on the latest release (${updateState.latestTag})",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MintAccent,
+                  )
+                }
+              }
+            }
+          }
+          is UpdateCheckResult.UpdateAvailable -> {
+            Surface(
+              color = ElectricCyan.copy(alpha = 0.14f),
+              shape = RoundedCornerShape(12.dp),
+              modifier =
+                Modifier.fillMaxWidth()
+                  .border(1.dp, ElectricCyan.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
+            ) {
+              Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Text(
+                  "Update Available: ${updateState.releaseTitle}",
+                  style = MaterialTheme.typography.titleSmall,
+                  color = ElectricCyan,
+                )
+                if (updateState.releaseNotes.isNotBlank()) {
+                  Text(
+                    updateState.releaseNotes,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  val targetUrl = updateState.apkDownloadUrl ?: updateState.releaseUrl
+                  Button(
+                    onClick = {
+                      context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                    },
+                    colors =
+                      ButtonDefaults.buttonColors(
+                        containerColor = ElectricCyan,
+                        contentColor = ObsidianBg,
+                      ),
+                    modifier = Modifier.testTag("download_release_btn"),
+                  ) {
+                    Icon(Icons.Default.CloudDownload, null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Download APK", fontWeight = FontWeight.Bold)
+                  }
+                  OutlinedButton(
+                    onClick = {
+                      context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(updateState.releaseUrl))
+                      )
+                    },
+                  ) {
+                    Icon(Icons.Default.OpenInBrowser, null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Release Page")
+                  }
+                }
+              }
+            }
+          }
+          is UpdateCheckResult.Error -> {
+            Text(
+              text = updateState.message,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.error,
+            )
+          }
+          UpdateCheckResult.Idle,
+          UpdateCheckResult.Checking -> {}
+        }
+      }
+    }
+
+    item {
+      SettingsCard(title = "Device Video Folders") {
+        Text(
+          "Link your device folders (Movies, Downloads, DCIM) once via Android's folder picker to auto-display all video & audio files.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Button(
+            onClick = onOpenFolderPicker,
+            colors =
+              ButtonDefaults.buttonColors(
+                containerColor = ElectricCyan,
+                contentColor = ObsidianBg,
+              ),
+            modifier = Modifier.testTag("settings_link_folder_btn"),
+          ) {
+            Icon(Icons.Default.CreateNewFolder, null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Link Folder", fontWeight = FontWeight.Bold)
+          }
+          if (settings.linkedFolderUris.isNotEmpty()) {
+            OutlinedButton(
+              onClick = onRescanFolders,
+              modifier = Modifier.testTag("settings_rescan_btn"),
+            ) {
+              Icon(Icons.Default.Sync, null, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.width(4.dp))
+              Text("Scan Now")
+            }
+          }
+        }
+        settings.linkedFolderUris.forEach { uriStr ->
+          val label = Uri.parse(uriStr).lastPathSegment?.substringAfterLast(':') ?: uriStr
+          Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              IconButton(onClick = { onUnlinkFolder(uriStr) }, modifier = Modifier.size(36.dp)) {
+                Icon(
+                  Icons.Default.DeleteOutline,
+                  contentDescription = "Unlink folder",
+                  modifier = Modifier.size(18.dp),
+                )
+              }
+            }
+          }
+        }
+      }
     }
 
     item {

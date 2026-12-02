@@ -56,6 +56,22 @@ class MediaRepository(
       imported
     }
 
+  suspend fun rescanLinkedFolders(folderUris: Set<String>): Int =
+    withContext(Dispatchers.IO) {
+      var totalAdded = 0
+      for (uriStr in folderUris) {
+        val treeUri = Uri.parse(uriStr)
+        val hasPermission =
+          context.contentResolver.persistedUriPermissions.any {
+            it.uri == treeUri && it.isReadPermission
+          }
+        if (hasPermission) {
+          totalAdded += importFolderTree(treeUri)
+        }
+      }
+      totalAdded
+    }
+
   suspend fun importFolderTree(treeUri: Uri): Int =
     withContext(Dispatchers.IO) {
       try {
@@ -90,28 +106,37 @@ class MediaRepository(
     outUris: MutableList<Uri>,
     depth: Int,
   ) {
-    if (depth > 3 || outUris.size >= 250) return
+    if (depth > 4 || outUris.size >= 500) return
     val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
     val projection =
       arrayOf(
         DocumentsContract.Document.COLUMN_DOCUMENT_ID,
         DocumentsContract.Document.COLUMN_MIME_TYPE,
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
       )
     try {
       context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
         val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
         val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
-        while (cursor.moveToNext() && outUris.size < 250) {
+        val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        while (cursor.moveToNext() && outUris.size < 500) {
           val docId = cursor.getString(idCol)
           val mime = cursor.getString(mimeCol) ?: ""
+          val displayName = if (nameCol >= 0) cursor.getString(nameCol) ?: "" else ""
           if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
             scanDocumentDirectory(treeUri, docId, outUris, depth + 1)
-          } else if (mime.startsWith("video/") || mime.startsWith("audio/")) {
+          } else if (isSupportedMediaFile(mime, displayName)) {
             outUris += DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
           }
         }
       }
     } catch (_: Exception) {}
+  }
+
+  private fun isSupportedMediaFile(mime: String, displayName: String): Boolean {
+    if (mime.startsWith("video/") || mime.startsWith("audio/")) return true
+    val lower = displayName.lowercase()
+    return SUPPORTED_MEDIA_EXTENSIONS.any { lower.endsWith(it) }
   }
 
   private fun queryDocumentDisplayName(treeUri: Uri, docId: String): String? {
@@ -290,5 +315,30 @@ class MediaRepository(
 
   suspend fun removeMediaFromPlaylist(playlistId: Long, mediaId: Long) {
     mediaDao.removeMediaFromPlaylist(playlistId = playlistId, mediaId = mediaId)
+  }
+
+  companion object {
+    private val SUPPORTED_MEDIA_EXTENSIONS =
+      listOf(
+        ".mp4",
+        ".mkv",
+        ".webm",
+        ".avi",
+        ".mov",
+        ".m4v",
+        ".3gp",
+        ".ts",
+        ".mts",
+        ".m2ts",
+        ".flv",
+        ".wmv",
+        ".mp3",
+        ".m4a",
+        ".aac",
+        ".flac",
+        ".wav",
+        ".ogg",
+        ".opus",
+      )
   }
 }

@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -35,6 +36,8 @@ data class PlayerSettings(
   val autoPlayNext: Boolean = true,
   val subtitleFontSizeSp: Float = 18f,
   val useDarkTheme: Boolean = true,
+  val linkedFolderUris: Set<String> = emptySet(),
+  val githubRepo: String = "stalker-one/EncodalPlayer",
 )
 
 class PlayerPreferences(private val context: Context) {
@@ -51,6 +54,8 @@ class PlayerPreferences(private val context: Context) {
     val AUTO_PLAY_NEXT = booleanPreferencesKey("auto_play_next")
     val SUBTITLE_FONT_SIZE = floatPreferencesKey("subtitle_font_size")
     val USE_DARK_THEME = booleanPreferencesKey("use_dark_theme")
+    val LINKED_FOLDERS = stringSetPreferencesKey("linked_folder_uris")
+    val GITHUB_REPO = stringPreferencesKey("github_repo")
   }
 
   val settingsFlow: Flow<PlayerSettings> =
@@ -70,6 +75,8 @@ class PlayerPreferences(private val context: Context) {
         autoPlayNext = prefs[Keys.AUTO_PLAY_NEXT] ?: true,
         subtitleFontSizeSp = prefs[Keys.SUBTITLE_FONT_SIZE] ?: 18f,
         useDarkTheme = prefs[Keys.USE_DARK_THEME] ?: true,
+        linkedFolderUris = prefs[Keys.LINKED_FOLDERS] ?: emptySet(),
+        githubRepo = prefs[Keys.GITHUB_REPO] ?: "stalker-one/EncodalPlayer",
       )
     }
 
@@ -115,5 +122,23 @@ class PlayerPreferences(private val context: Context) {
 
   suspend fun setUseDarkTheme(dark: Boolean) {
     context.playerDataStore.edit { it[Keys.USE_DARK_THEME] = dark }
+  }
+
+  suspend fun addLinkedFolderUri(uri: String) {
+    context.playerDataStore.edit { prefs ->
+      val current = prefs[Keys.LINKED_FOLDERS] ?: emptySet()
+      prefs[Keys.LINKED_FOLDERS] = current + uri
+    }
+  }
+
+  suspend fun removeLinkedFolderUri(uri: String) {
+    context.playerDataStore.edit { prefs ->
+      val current = prefs[Keys.LINKED_FOLDERS] ?: emptySet()
+      prefs[Keys.LINKED_FOLDERS] = current - uri
+    }
+  }
+
+  suspend fun setGithubRepo(repo: String) {
+    context.playerDataStore.edit { it[Keys.GITHUB_REPO] = repo.trim() }
   }
 }
