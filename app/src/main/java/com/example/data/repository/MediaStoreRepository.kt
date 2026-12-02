@@ -125,10 +125,17 @@ open class MediaStoreRepository(
         return@callbackFlow
       }
       val scope = this
+      val mainHandler = Handler(Looper.getMainLooper())
+      // MediaStore can emit several notifications for one copy/import operation.
+      // Coalesce bursts so we don't launch overlapping full-library scans.
+      val refreshRunnable = Runnable {
+        scope.launch { trySend(queryCategorizedMediaFolders()) }
+      }
       val observer =
-        object : ContentObserver(Handler(Looper.getMainLooper())) {
+        object : ContentObserver(mainHandler) {
           override fun onChange(selfChange: Boolean) {
-            scope.launch { trySend(queryCategorizedMediaFolders()) }
+            mainHandler.removeCallbacks(refreshRunnable)
+            mainHandler.postDelayed(refreshRunnable, 250L)
           }
         }
 
@@ -154,6 +161,7 @@ open class MediaStoreRepository(
       trySend(queryCategorizedMediaFolders())
 
       awaitClose {
+        mainHandler.removeCallbacks(refreshRunnable)
         try {
           resolver.unregisterContentObserver(observer)
         } catch (_: Exception) {}
