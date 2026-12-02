@@ -1,6 +1,9 @@
 package com.example
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -44,7 +47,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -155,6 +160,54 @@ private fun EncodalAppShell(
   externalUri: String?,
   onConsumedExternalUri: () -> Unit,
 ) {
+  val context = LocalContext.current
+  val mediaPermissionLauncher =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+      mediaStoreViewModel.refresh()
+    }
+
+  val mediaPermissions =
+    remember {
+      when {
+        Build.VERSION.SDK_INT >= 34 ->
+          arrayOf(
+            Manifest.permission.READ_MEDIA_VIDEO,
+            Manifest.permission.READ_MEDIA_AUDIO,
+            Manifest.permission.READ_MEDIA_IMAGES,
+            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+          )
+        Build.VERSION.SDK_INT >= 33 ->
+          arrayOf(
+            Manifest.permission.READ_MEDIA_VIDEO,
+            Manifest.permission.READ_MEDIA_AUDIO,
+            Manifest.permission.READ_MEDIA_IMAGES,
+          )
+        else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+      }
+    }
+
+  LaunchedEffect(Unit) {
+    val requiredPermissions =
+      if (Build.VERSION.SDK_INT >= 34) {
+        mediaPermissions.filter {
+          it != Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+        }
+      } else {
+        mediaPermissions.toList()
+      }
+    val missingPermissions =
+      requiredPermissions.filter {
+        ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+      }
+    if (missingPermissions.isNotEmpty()) {
+      mediaPermissionLauncher.launch(mediaPermissions)
+    } else {
+      mediaStoreViewModel.refresh()
+    }
+  }
+
   val libraryState by libraryViewModel.uiState.collectAsStateWithLifecycle()
   val mediaStoreState by mediaStoreViewModel.uiState.collectAsStateWithLifecycle()
   val updateState by libraryViewModel.updateState.collectAsStateWithLifecycle()
