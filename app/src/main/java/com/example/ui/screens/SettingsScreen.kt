@@ -99,12 +99,38 @@ fun SettingsScreen(
     verticalArrangement = Arrangement.spacedBy(14.dp),
     modifier = modifier.fillMaxSize(),
   ) {
-    item {
-      Text("Encodal Player", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+    item(contentType = "profile_header") {
+      Surface(
+        color = ElectricCyan,
+        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(18.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+          Surface(
+            color = ObsidianBg,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.size(58.dp),
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Text("EP", color = ElectricCyan, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+            }
+          }
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("Encodal User", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = ObsidianBg)
+            Text("Personal media space", style = MaterialTheme.typography.bodyMedium, color = ObsidianBg.copy(alpha = 0.82f))
+            Text("ENCODAL PLAYER • MX MEDIA ENGINE", style = MaterialTheme.typography.labelSmall, color = ObsidianBg.copy(alpha = 0.72f))
+          }
+        }
+      }
       Text(
-        "Your media experience: playback, gestures, device folders, subtitles, and updates",
+        "Playback, decoder, privacy, appearance, and device-library preferences",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 10.dp),
       )
     }
 
