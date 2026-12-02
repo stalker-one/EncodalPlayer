@@ -23,9 +23,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
@@ -222,6 +224,9 @@ private fun EncodalAppShell(
   val libraryState by libraryViewModel.uiState.collectAsStateWithLifecycle()
   val mediaStoreState by mediaStoreViewModel.uiState.collectAsStateWithLifecycle()
   val updateState by libraryViewModel.updateState.collectAsStateWithLifecycle()
+  val deviceAudioFiles = remember(mediaStoreState.folders) {
+    mediaStoreState.folders.flatMap { it.audioFiles }.distinctBy { it.id }
+  }
   val navController = rememberNavController()
   val snackbarHostState = remember { SnackbarHostState() }
 
@@ -303,8 +308,8 @@ private fun EncodalAppShell(
       TopLevelTab(
         PlaylistsRoute,
         R.string.nav_playlists,
-        Icons.AutoMirrored.Filled.PlaylistPlay,
-        Icons.AutoMirrored.Outlined.PlaylistPlay,
+        Icons.Filled.MusicNote,
+        Icons.Outlined.MusicNote,
         "nav_playlists",
       ),
       TopLevelTab(
@@ -399,10 +404,10 @@ private fun EncodalAppShell(
         NavHost(
           navController = navController,
           startDestination = LibraryRoute,
-          enterTransition = { fadeIn(animationSpec = tween(160)) },
-          exitTransition = { fadeOut(animationSpec = tween(120)) },
-          popEnterTransition = { fadeIn(animationSpec = tween(160)) },
-          popExitTransition = { fadeOut(animationSpec = tween(120)) },
+          enterTransition = { fadeIn(animationSpec = tween(100)) },
+          exitTransition = { fadeOut(animationSpec = tween(80)) },
+          popEnterTransition = { fadeIn(animationSpec = tween(100)) },
+          popExitTransition = { fadeOut(animationSpec = tween(80)) },
           modifier = Modifier.weight(1f).fillMaxSize(),
         ) {
           composable<LibraryRoute> {
@@ -477,6 +482,12 @@ private fun EncodalAppShell(
               },
               onDeletePlaylist = { libraryViewModel.deletePlaylist(it) },
               onPlayRecent = { entry -> navController.navigate(PlayerRoute(mediaId = entry.id)) },
+              audioFiles = deviceAudioFiles,
+              onPlayDeviceAudio = { file ->
+                navController.navigate(
+                  PlayerRoute(directUri = file.contentUri, title = file.title)
+                )
+              },
             )
           }
 
