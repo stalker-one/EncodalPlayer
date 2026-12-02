@@ -145,9 +145,9 @@ fun LibraryScreen(
       uiState.selectedFilter == LibraryFilter.ALL &&
       (uiState.folderGroups.isNotEmpty() || mediaStoreState.folders.isNotEmpty())
 
+  // Folder landing screen uses a two-column grid like the supplied MX-style reference.
   val showingGridContent =
     uiState.isGridMode &&
-      !showingFoldersList &&
       (!showDeviceStore || mediaStoreState.selectedFolder != null)
 
   if (showingGridContent) {
@@ -192,7 +192,34 @@ fun LibraryScreen(
         )
       }
 
-      if (showDeviceStore) {
+      if (showingFoldersList) {
+        items(uiState.folderGroups, key = { "folder_grid_${it.name}" }, contentType = { "folder_card" }) { folder ->
+          FolderSummaryCard(folder = folder, onClick = { onFolderSelected(folder.name) })
+        }
+        if (mediaStoreState.folders.isNotEmpty()) {
+          item(span = { GridItemSpan(maxLineSpan) }, contentType = { "device_media_heading" }) {
+            Text(
+              "DEVICE MEDIA",
+              style = MaterialTheme.typography.labelLarge,
+              color = ElectricCyan,
+              modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+            )
+          }
+          items(mediaStoreState.folders, key = { "device_folder_grid_${it.bucketId}" }, contentType = { "mediastore_folder" }) { folder ->
+            FolderSummaryCard(
+              folder = folder.toFolderSummary(),
+              onClick = { showDeviceStore = true; onSelectMediaStoreFolder(folder.bucketId) },
+            )
+          }
+        }
+      } else if (showDeviceStore && mediaStoreState.selectedFolder == null) {
+        items(mediaStoreState.folders, key = { "device_folder_grid_${it.bucketId}" }, contentType = { "mediastore_folder" }) { folder ->
+          FolderSummaryCard(
+            folder = folder.toFolderSummary(),
+            onClick = { onSelectMediaStoreFolder(folder.bucketId) },
+          )
+        }
+      } else if (showDeviceStore) {
         val folderFiles = mediaStoreState.selectedFolderFiles
         if (folderFiles.isEmpty()) {
           item(span = { GridItemSpan(maxLineSpan) }, contentType = { "empty" }) {
