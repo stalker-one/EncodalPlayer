@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.local.MediaEntryEntity
 import com.example.ui.components.MediaListCard
 import com.example.ui.theme.ElectricCyan
@@ -66,13 +67,53 @@ fun StreamsScreen(
     verticalArrangement = Arrangement.spacedBy(14.dp),
     modifier = modifier.fillMaxSize(),
   ) {
-    item {
-      Text("Encodal Tube", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-      Text(
-        "Watch online media and play HTTP, HLS, DASH, MP4, MKV, and RTSP links",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
+    item(contentType = "watch_hero") {
+      Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier.fillMaxWidth().border(1.dp, ElectricCyan.copy(alpha = 0.28f), RoundedCornerShape(22.dp)),
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(18.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Surface(color = ElectricCyan, shape = RoundedCornerShape(13.dp), modifier = Modifier.size(48.dp)) {
+              androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.PlayArrow, null, tint = ObsidianBg, modifier = Modifier.size(30.dp))
+              }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Text("Encodal Tube", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+              Text("ONLINE MEDIA PLAYER", style = MaterialTheme.typography.labelSmall, color = ElectricCyan, letterSpacing = 1.1.sp)
+            }
+            Surface(color = ElectricCyan.copy(alpha = 0.14f), shape = RoundedCornerShape(8.dp)) {
+              Text("VIP • FREE", color = ElectricCyan, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
+            }
+          }
+          Text(
+            "Your streams, one-tap playback. Add an online media link or open a saved stream below.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            listOf("HLS", "DASH", "MP4", "MKV", "RTSP").forEach { format ->
+              Surface(color = ElectricCyan.copy(alpha = 0.12f), shape = RoundedCornerShape(7.dp)) {
+                Text(format, color = ElectricCyan, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
+              }
+            }
+          }
+          Text(
+            "${streams.size} saved stream${if (streams.size == 1) "" else "s"}",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
     }
 
     item {
@@ -88,22 +129,6 @@ fun StreamsScreen(
           modifier = Modifier.padding(16.dp),
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("HLS", "DASH", "MP4", "MKV", "RTSP").forEach { proto ->
-              Surface(
-                color = ElectricCyan.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(6.dp),
-              ) {
-                Text(
-                  text = proto,
-                  style = MaterialTheme.typography.labelSmall,
-                  color = ElectricCyan,
-                  modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                )
-              }
-            }
-          }
-
           OutlinedTextField(
             value = url,
             onValueChange = { url = it },
