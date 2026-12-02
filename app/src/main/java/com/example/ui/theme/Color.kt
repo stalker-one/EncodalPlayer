@@ -2,15 +2,16 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val ObsidianBg = Color(0xFF080D18)
-val ObsidianSurface = Color(0xFF0E1628)
-val ObsidianSurfaceElevated = Color(0xFF152038)
-val ObsidianSurfaceHighlight = Color(0xFF1D2C4D)
-val ObsidianOutline = Color(0xFF28375A)
+// MX-style Encodal palette: near-black surfaces with a crisp electric-blue accent.
+val ObsidianBg = Color(0xFF090B0E)
+val ObsidianSurface = Color(0xFF101318)
+val ObsidianSurfaceElevated = Color(0xFF181D25)
+val ObsidianSurfaceHighlight = Color(0xFF222934)
+val ObsidianOutline = Color(0xFF303744)
 
-val ElectricCyan = Color(0xFF00D4FF)
-val ElectricCyanDim = Color(0xFF0891B2)
-val CobaltBlue = Color(0xFF2563EB)
+val ElectricCyan = Color(0xFF0084FF)
+val ElectricCyanDim = Color(0xFF0070DB)
+val CobaltBlue = Color(0xFF0051FF)
 val CobaltSoft = Color(0xFF60A5FA)
 
 val MintAccent = Color(0xFF10B981)

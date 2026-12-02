@@ -100,9 +100,9 @@ fun SettingsScreen(
     modifier = modifier.fillMaxSize(),
   ) {
     item {
-      Text("Player Settings", style = MaterialTheme.typography.headlineSmall)
+      Text("Encodal Player", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
       Text(
-        "Customize MX-style gestures, device folders, subtitles, and GitHub updates",
+        "Your media experience: playback, gestures, device folders, subtitles, and updates",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
