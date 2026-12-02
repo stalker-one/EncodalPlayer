@@ -1,0 +1,348 @@
+package com.example.ui.viewmodel
+
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.data.local.AspectMode
+import com.example.data.local.MediaEntryEntity
+import com.example.data.local.PlayerPreferences
+import com.example.data.local.PlayerSettings
+import com.example.data.local.PlaylistWithItems
+import com.example.data.repository.MediaRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+enum class LibraryFilter(val label: String) {
+  ALL("All"),
+  VIDEOS("Videos"),
+  AUDIO("Audio"),
+  STREAMS("Streams"),
+  FAVORITES("Favorites"),
+}
+
+enum class LibrarySort(val label: String) {
+  RECENT("Recently Added"),
+  NAME("Name A–Z"),
+  DURATION("Duration"),
+  SIZE("File Size"),
+}
+
+data class LibraryUiState(
+  val allItems: List<MediaEntryEntity> = emptyList(),
+  val filteredItems: List<MediaEntryEntity> = emptyList(),
+  val folders: List<String> = emptyList(),
+  val selectedFolder: String? = null,
+  val selectedFilter: LibraryFilter = LibraryFilter.ALL,
+  val sortOrder: LibrarySort = LibrarySort.RECENT,
+  val searchQuery: String = "",
+  val isGridMode: Boolean = false,
+  val isImporting: Boolean = false,
+  val lastPlayed: MediaEntryEntity? = null,
+  val recentlyPlayed: List<MediaEntryEntity> = emptyList(),
+  val streams: List<MediaEntryEntity> = emptyList(),
+  val playlists: List<PlaylistWithItems> = emptyList(),
+  val settings: PlayerSettings = PlayerSettings(),
+  val message: String? = null,
+)
+
+class LibraryViewModel(
+  private val repository: MediaRepository,
+  private val preferences: PlayerPreferences,
+) : ViewModel() {
+
+  private val selectedFolder = MutableStateFlow<String?>(null)
+  private val selectedFilter = MutableStateFlow(LibraryFilter.ALL)
+  private val sortOrder = MutableStateFlow(LibrarySort.RECENT)
+  private val searchQuery = MutableStateFlow("")
+  private val isGridMode = MutableStateFlow(false)
+  private val isImporting = MutableStateFlow(false)
+  private val message = MutableStateFlow<String?>(null)
+
+  private data class FilterParams(
+    val folder: String?,
+    val filter: LibraryFilter,
+    val sort: LibrarySort,
+    val query: String,
+    val grid: Boolean,
+    val importing: Boolean,
+    val message: String?,
+  )
+
+  private val filterParams =
+    combine(
+      combine(selectedFolder, selectedFilter, sortOrder, searchQuery) {
+        folder,
+        filter,
+        sort,
+        query ->
+        FilterCore(folder, filter, sort, query)
+      },
+      combine(isGridMode, isImporting, message) { grid, importing, msg ->
+        Triple(grid, importing, msg)
+      },
+    ) { core, flags ->
+      FilterParams(
+        folder = core.folder,
+        filter = core.filter,
+        sort = core.sort,
+        query = core.query,
+        grid = flags.first,
+        importing = flags.second,
+        message = flags.third,
+      )
+    }
+
+  private data class FilterCore(
+    val folder: String?,
+    val filter: LibraryFilter,
+    val sort: LibrarySort,
+    val query: String,
+  )
+
+  private val libraryData =
+    combine(
+      repository.allMedia,
+      repository.lastPlayed,
+      repository.recentlyPlayed,
+      repository.streams,
+    ) { allMedia, lastPlayed, recentlyPlayed, streams ->
+      LibraryCollections(allMedia, lastPlayed, recentlyPlayed, streams)
+    }
+
+  private data class LibraryCollections(
+    val allMedia: List<MediaEntryEntity>,
+    val lastPlayed: MediaEntryEntity?,
+    val recentlyPlayed: List<MediaEntryEntity>,
+    val streams: List<MediaEntryEntity>,
+  )
+
+  val uiState: StateFlow<LibraryUiState> =
+    combine(
+      libraryData,
+      repository.playlistsWithItems,
+      preferences.settingsFlow,
+      filterParams,
+    ) { collections, playlists, settings, params ->
+      val allItems = collections.allMedia
+      val lastPlayed = collections.lastPlayed
+      val recentlyPlayed = collections.recentlyPlayed
+      val streams = collections.streams
+
+      val folders = allItems.map { it.folderName }.distinct().sorted()
+      val filtered =
+        allItems
+          .asSequence()
+          .filter { item ->
+            params.folder == null || item.folderName == params.folder
+          }
+          .filter { item ->
+            when (params.filter) {
+              LibraryFilter.ALL -> true
+              LibraryFilter.VIDEOS -> !item.isAudioOnly && !item.isStream
+              LibraryFilter.AUDIO -> item.isAudioOnly
+              LibraryFilter.STREAMS -> item.isStream
+              LibraryFilter.FAVORITES -> item.isFavorite
+            }
+          }
+          .filter { item ->
+            params.query.isBlank() ||
+              item.title.contains(params.query, ignoreCase = true) ||
+              item.folderName.contains(params.query, ignoreCase = true) ||
+              item.formatBadge.contains(params.query, ignoreCase = true)
+          }
+          .let { seq ->
+            when (params.sort) {
+              LibrarySort.RECENT -> seq.sortedByDescending { it.addedAt }
+              LibrarySort.NAME -> seq.sortedBy { it.title.lowercase() }
+              LibrarySort.DURATION -> seq.sortedByDescending { it.durationMs }
+              LibrarySort.SIZE -> seq.sortedByDescending { it.fileSizeBytes }
+            }
+          }
+          .toList()
+
+      LibraryUiState(
+        allItems = allItems,
+        filteredItems = filtered,
+        folders = folders,
+        selectedFolder = params.folder,
+        selectedFilter = params.filter,
+        sortOrder = params.sort,
+        searchQuery = params.query,
+        isGridMode = params.grid,
+        isImporting = params.importing,
+        lastPlayed = lastPlayed,
+        recentlyPlayed = recentlyPlayed,
+        streams = streams,
+        playlists = playlists,
+        settings = settings,
+        message = params.message,
+      )
+    }.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(5000),
+      initialValue = LibraryUiState(),
+    )
+
+  fun setFolder(folder: String?) {
+    selectedFolder.value = folder
+  }
+
+  fun setFilter(filter: LibraryFilter) {
+    selectedFilter.value = filter
+  }
+
+  fun setSortOrder(sort: LibrarySort) {
+    sortOrder.value = sort
+  }
+
+  fun setSearchQuery(query: String) {
+    searchQuery.value = query
+  }
+
+  fun toggleGridMode() {
+    isGridMode.value = !isGridMode.value
+  }
+
+  fun clearMessage() {
+    message.value = null
+  }
+
+  fun importPickedUris(uris: List<Uri>, folderName: String = "Device Media") {
+    if (uris.isEmpty()) return
+    viewModelScope.launch {
+      isImporting.value = true
+      val imported = repository.importPickedUris(uris, folderName)
+      isImporting.value = false
+      message.value =
+        if (imported.isNotEmpty()) {
+          "Added ${imported.size} media item(s) to library"
+        } else {
+          "No readable media found in selection"
+        }
+    }
+  }
+
+  fun importFolderTree(treeUri: Uri) {
+    viewModelScope.launch {
+      isImporting.value = true
+      val count = repository.importFolderTree(treeUri)
+      isImporting.value = false
+      message.value =
+        if (count > 0) {
+          "Imported $count media file(s) from folder"
+        } else {
+          "No new video or audio files found in folder"
+        }
+    }
+  }
+
+  fun addStream(url: String, customTitle: String?, onAdded: (MediaEntryEntity) -> Unit = {}) {
+    if (url.isBlank()) return
+    viewModelScope.launch {
+      val entry = repository.addStream(url, customTitle)
+      message.value = "Saved stream: ${entry.title}"
+      onAdded(entry)
+    }
+  }
+
+  fun loadSampleStreams() {
+    viewModelScope.launch {
+      repository.loadPublicSampleStreams()
+      message.value = "Loaded 3 public sample streams"
+    }
+  }
+
+  fun toggleFavorite(entry: MediaEntryEntity) {
+    viewModelScope.launch { repository.toggleFavorite(entry.id, entry.isFavorite) }
+  }
+
+  fun deleteMedia(entry: MediaEntryEntity) {
+    viewModelScope.launch {
+      repository.deleteMedia(entry.id)
+      message.value = "Removed ${entry.title}"
+    }
+  }
+
+  fun createPlaylist(name: String) {
+    if (name.isBlank()) return
+    viewModelScope.launch {
+      repository.createPlaylist(name)
+      message.value = "Created playlist \"$name\""
+    }
+  }
+
+  fun deletePlaylist(playlistId: Long) {
+    viewModelScope.launch { repository.deletePlaylist(playlistId) }
+  }
+
+  fun addToPlaylist(playlistId: Long, mediaId: Long) {
+    viewModelScope.launch {
+      repository.addMediaToPlaylist(playlistId, mediaId)
+      message.value = "Added to playlist"
+    }
+  }
+
+  fun removeFromPlaylist(playlistId: Long, mediaId: Long) {
+    viewModelScope.launch { repository.removeMediaFromPlaylist(playlistId, mediaId) }
+  }
+
+  // Settings actions
+  fun updateDoubleTapSeek(seconds: Int) {
+    viewModelScope.launch { preferences.updateDoubleTapSeek(seconds) }
+  }
+
+  fun updateDefaultSpeed(speed: Float) {
+    viewModelScope.launch { preferences.updateDefaultSpeed(speed) }
+  }
+
+  fun updateDefaultAspect(mode: AspectMode) {
+    viewModelScope.launch { preferences.updateDefaultAspect(mode) }
+  }
+
+  fun setResumePlayback(enabled: Boolean) {
+    viewModelScope.launch { preferences.setResumePlayback(enabled) }
+  }
+
+  fun setBrightnessGesture(enabled: Boolean) {
+    viewModelScope.launch { preferences.setBrightnessGesture(enabled) }
+  }
+
+  fun setVolumeGesture(enabled: Boolean) {
+    viewModelScope.launch { preferences.setVolumeGesture(enabled) }
+  }
+
+  fun setSeekGesture(enabled: Boolean) {
+    viewModelScope.launch { preferences.setSeekGesture(enabled) }
+  }
+
+  fun setBackgroundPlay(enabled: Boolean) {
+    viewModelScope.launch { preferences.setBackgroundPlay(enabled) }
+  }
+
+  fun setAutoPlayNext(enabled: Boolean) {
+    viewModelScope.launch { preferences.setAutoPlayNext(enabled) }
+  }
+
+  fun setSubtitleFontSize(sizeSp: Float) {
+    viewModelScope.launch { preferences.setSubtitleFontSize(sizeSp) }
+  }
+
+  fun setUseDarkTheme(dark: Boolean) {
+    viewModelScope.launch { preferences.setUseDarkTheme(dark) }
+  }
+
+  class Factory(
+    private val repository: MediaRepository,
+    private val preferences: PlayerPreferences,
+  ) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+      return LibraryViewModel(repository, preferences) as T
+    }
+  }
+}

@@ -1,0 +1,19 @@
+package com.example.ui.navigation
+
+import kotlinx.serialization.Serializable
+
+@Serializable data object LibraryRoute
+
+@Serializable data object PlaylistsRoute
+
+@Serializable data object StreamsRoute
+
+@Serializable data object SettingsRoute
+
+@Serializable
+data class PlayerRoute(
+  val mediaId: Long = -1L,
+  val directUri: String? = null,
+  val title: String? = null,
+  val playlistId: Long = -1L,
+)
