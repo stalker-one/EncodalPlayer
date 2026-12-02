@@ -185,13 +185,13 @@ class PlayerViewModel(
     }
 
   init {
-    connectMediaController()
     observePreferences()
     observeDecoderAndAudioSession()
     startProgressTicker()
   }
 
-  private fun connectMediaController() {
+  private fun ensureControllerConnected() {
+    if (controller != null || controllerFuture != null) return
     val sessionToken =
       SessionToken(application, ComponentName(application, PlaybackService::class.java))
     val future = MediaController.Builder(application, sessionToken).buildAsync()
@@ -206,6 +206,7 @@ class PlayerViewModel(
           pendingLoadRequest?.invoke()
           pendingLoadRequest = null
         } catch (e: Exception) {
+          controllerFuture = null
           _uiState.update {
             it.copy(errorMessage = "Playback service unavailable: ${e.localizedMessage}")
           }
@@ -347,6 +348,7 @@ class PlayerViewModel(
         applyToController()
       } else {
         pendingLoadRequest = applyToController
+        ensureControllerConnected()
       }
     }
   }
