@@ -216,9 +216,8 @@ private fun EncodalAppShell(
       }
     if (missingPermissions.isNotEmpty()) {
       mediaPermissionLauncher.launch(mediaPermissions)
-    } else {
-      mediaStoreViewModel.refresh()
     }
+    // The ViewModel observer performs the initial scan when permissions are already granted.
   }
 
   val libraryState by libraryViewModel.uiState.collectAsStateWithLifecycle()
