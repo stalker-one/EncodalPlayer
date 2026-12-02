@@ -409,121 +409,130 @@ private fun LibraryHeaderSection(
   onRefreshMediaStore: () -> Unit,
 ) {
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    // Hero cinema banner
-    Box(
-      modifier =
-        Modifier.fillMaxWidth()
-          .height(152.dp)
-          .clip(RoundedCornerShape(22.dp))
-          .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(22.dp)),
+    // Compact Encodal brand header and resume card, inspired by the supplied MX-style prototype.
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
-      Image(
-        painter = painterResource(id = R.drawable.img_encodal_hero_1796204880736),
-        contentDescription = "Encodal Player cinema banner",
-        contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxSize(),
-      )
       Box(
-        modifier =
-          Modifier.fillMaxSize()
-            .background(
-              Brush.horizontalGradient(
-                colors = listOf(ObsidianBg.copy(alpha = 0.92f), ObsidianBg.copy(alpha = 0.35f))
-              )
-            )
-      )
-      Column(
-        modifier = Modifier.fillMaxSize().padding(18.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
+          .background(Brush.linearGradient(listOf(CobaltBlue, ElectricCyan))),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          imageVector = Icons.Default.PlayArrow,
+          contentDescription = null,
+          tint = Color.White,
+          modifier = Modifier.size(25.dp),
+        )
+      }
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = "Encodal Player",
+          style = MaterialTheme.typography.titleLarge,
+          fontWeight = FontWeight.ExtraBold,
+          color = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+          text = "PRO MEDIA ENGINE",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          letterSpacing = 1.2.sp,
+        )
+      }
+      if (uiState.isImporting) {
+        CircularProgressIndicator(
+          color = ElectricCyan,
+          modifier = Modifier.size(23.dp),
+          strokeWidth = 2.5.dp,
+        )
+      }
+    }
+
+    val lastPlayed = uiState.lastPlayed
+    if (lastPlayed != null) {
+      Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth()
+          .border(1.dp, ElectricCyan.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
+          .clip(RoundedCornerShape(16.dp))
+          .clickable { onPlayMedia(lastPlayed) }
+          .testTag("resume_last_card"),
       ) {
         Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
           verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          Column {
+          Box(
+            modifier = Modifier.size(36.dp).clip(CircleShape).background(ElectricCyan),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(Icons.Default.PlayArrow, contentDescription = "Resume last video", tint = Color.White)
+          }
+          Column(modifier = Modifier.weight(1f)) {
             Text(
-              text = "ENCODAL PLAYER",
+              "CONTINUE WATCHING",
+              style = MaterialTheme.typography.labelSmall,
+              color = ElectricCyan,
+              fontWeight = FontWeight.Bold,
+            )
+            Text(
+              lastPlayed.title,
+              style = MaterialTheme.typography.titleSmall,
+              color = MaterialTheme.colorScheme.onSurface,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          if (lastPlayed.lastPositionMs > 0L) {
+            Text(
+              formatDuration(lastPlayed.lastPositionMs),
               style = MaterialTheme.typography.labelMedium,
               color = ElectricCyan,
             )
-            Text(
-              text = "HD Hardware Media Hub",
-              style = MaterialTheme.typography.headlineSmall,
-              color = Color.White,
-            )
           }
-          if (uiState.isImporting) {
-            CircularProgressIndicator(
-              color = ElectricCyan,
-              modifier = Modifier.size(24.dp),
-              strokeWidth = 2.5.dp,
-            )
-          }
-        }
-
-        val lastPlayed = uiState.lastPlayed
-        if (lastPlayed != null) {
-          Surface(
-            color = Color.Black.copy(alpha = 0.65f),
-            shape = RoundedCornerShape(14.dp),
-            modifier =
-              Modifier.fillMaxWidth()
-                .border(1.dp, ElectricCyan.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-                .clip(RoundedCornerShape(14.dp))
-                .clickable { onPlayMedia(lastPlayed) }
-                .testTag("resume_last_card"),
-          ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Box(
-                modifier =
-                  Modifier.size(32.dp)
-                    .clip(CircleShape)
-                    .background(ElectricCyan),
-                contentAlignment = Alignment.Center,
-              ) {
-                Icon(
-                  imageVector = Icons.Default.PlayArrow,
-                  contentDescription = stringResource(R.string.action_resume_last),
-                  tint = ObsidianBg,
-                  modifier = Modifier.size(20.dp),
-                )
-              }
-              Spacer(modifier = Modifier.width(10.dp))
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = "CONTINUE WATCHING",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = ElectricCyan,
-                )
-                Text(
-                  text = lastPlayed.title,
-                  style = MaterialTheme.typography.titleSmall,
-                  color = Color.White,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-              }
-              if (lastPlayed.lastPositionMs > 0L) {
-                Text(
-                  text = formatDuration(lastPlayed.lastPositionMs),
-                  style = MaterialTheme.typography.labelMedium,
-                  color = ElectricCyan,
-                )
-              }
-            }
-          }
-        } else {
-          Text(
-            text = "Swipe gestures • HW+ decoding • Subtitles • Equalizer",
-            style = MaterialTheme.typography.bodySmall,
-            color = Color.White.copy(alpha = 0.85f),
-          )
         }
       }
+    }
+
+    // Horizontal utility shortcuts mirror the reference while retaining real Android actions.
+    Row(
+      modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      FilterChip(
+        selected = showDeviceStore,
+        onClick = onSelectDeviceStore,
+        label = { Text("Device media") },
+        leadingIcon = { Icon(Icons.Default.PermMedia, contentDescription = null, modifier = Modifier.size(16.dp)) },
+        colors = FilterChipDefaults.filterChipColors(
+          selectedContainerColor = ElectricCyan.copy(alpha = 0.18f),
+          selectedLabelColor = ElectricCyan,
+          selectedLeadingIconColor = ElectricCyan,
+        ),
+      )
+      FilterChip(
+        selected = false,
+        onClick = onOpenFolder,
+        label = { Text("Link folder") },
+        leadingIcon = { Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp)) },
+      )
+      FilterChip(
+        selected = false,
+        onClick = onOpenStreamDialog,
+        label = { Text("Stream URL") },
+        leadingIcon = { Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(16.dp)) },
+      )
+      FilterChip(
+        selected = false,
+        onClick = onRefreshMediaStore,
+        label = { Text("Refresh media") },
+        leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp)) },
+      )
     }
 
     var addMenuOpen by remember { mutableStateOf(false) }
