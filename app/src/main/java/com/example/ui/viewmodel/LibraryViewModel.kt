@@ -12,18 +12,22 @@ import com.example.data.local.PlaylistWithItems
 import com.example.data.repository.MediaRepository
 import com.example.util.GitHubUpdateChecker
 import com.example.util.UpdateCheckResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 enum class LibraryFilter(val label: String) {
   ALL("All"),
   VIDEOS("Videos"),
+  IMAGES("Images"),
   AUDIO("Audio"),
   STREAMS("Streams"),
   FAVORITES("Favorites"),
@@ -71,46 +75,14 @@ class LibraryViewModel(
 
   init {
     viewModelScope.launch {
+      // Let startup logo animation and initial Room UI render cleanly before scanning linked folders
+      delay(1200L)
       val savedFolders = preferences.settingsFlow.first().linkedFolderUris
       if (savedFolders.isNotEmpty()) {
         repository.rescanLinkedFolders(savedFolders)
       }
     }
   }
-
-  private data class FilterParams(
-    val folder: String?,
-    val filter: LibraryFilter,
-    val sort: LibrarySort,
-    val query: String,
-    val grid: Boolean,
-    val importing: Boolean,
-    val message: String?,
-  )
-
-  private val filterParams =
-    combine(
-      combine(selectedFolder, selectedFilter, sortOrder, searchQuery) {
-        folder,
-        filter,
-        sort,
-        query ->
-        FilterCore(folder, filter, sort, query)
-      },
-      combine(isGridMode, isImporting, message) { grid, importing, msg ->
-        Triple(grid, importing, msg)
-      },
-    ) { core, flags ->
-      FilterParams(
-        folder = core.folder,
-        filter = core.filter,
-        sort = core.sort,
-        query = core.query,
-        grid = flags.first,
-        importing = flags.second,
-        message = flags.third,
-      )
-    }
 
   private data class FilterCore(
     val folder: String?,
@@ -119,59 +91,50 @@ class LibraryViewModel(
     val query: String,
   )
 
-  private val libraryData =
-    combine(
-      repository.allMedia,
-      repository.lastPlayed,
-      repository.recentlyPlayed,
-      repository.streams,
-    ) { allMedia, lastPlayed, recentlyPlayed, streams ->
-      LibraryCollections(allMedia, lastPlayed, recentlyPlayed, streams)
-    }
+  private data class ProcessedLibrary(
+    val allItems: List<MediaEntryEntity>,
+    val filteredItems: List<MediaEntryEntity>,
+    val folders: List<String>,
+    val core: FilterCore,
+  )
 
   private data class LibraryCollections(
-    val allMedia: List<MediaEntryEntity>,
     val lastPlayed: MediaEntryEntity?,
     val recentlyPlayed: List<MediaEntryEntity>,
     val streams: List<MediaEntryEntity>,
+    val playlists: List<PlaylistWithItems>,
   )
 
-  val uiState: StateFlow<LibraryUiState> =
-    combine(
-      libraryData,
-      repository.playlistsWithItems,
-      preferences.settingsFlow,
-      filterParams,
-    ) { collections, playlists, settings, params ->
-      val allItems = collections.allMedia
-      val lastPlayed = collections.lastPlayed
-      val recentlyPlayed = collections.recentlyPlayed
-      val streams = collections.streams
+  private val filterCore =
+    combine(selectedFolder, selectedFilter, sortOrder, searchQuery) { folder, filter, sort, query ->
+      FilterCore(folder, filter, sort, query)
+    }
 
+  private val processedLibrary =
+    combine(repository.allMedia, filterCore) { allItems, core ->
       val folders = allItems.map { it.folderName }.distinct().sorted()
       val filtered =
         allItems
           .asSequence()
+          .filter { item -> core.folder == null || item.folderName == core.folder }
           .filter { item ->
-            params.folder == null || item.folderName == params.folder
-          }
-          .filter { item ->
-            when (params.filter) {
+            when (core.filter) {
               LibraryFilter.ALL -> true
-              LibraryFilter.VIDEOS -> !item.isAudioOnly && !item.isStream
+              LibraryFilter.VIDEOS -> !item.isAudioOnly && !item.isStream && !item.isImage
+              LibraryFilter.IMAGES -> item.isImage
               LibraryFilter.AUDIO -> item.isAudioOnly
               LibraryFilter.STREAMS -> item.isStream
               LibraryFilter.FAVORITES -> item.isFavorite
             }
           }
           .filter { item ->
-            params.query.isBlank() ||
-              item.title.contains(params.query, ignoreCase = true) ||
-              item.folderName.contains(params.query, ignoreCase = true) ||
-              item.formatBadge.contains(params.query, ignoreCase = true)
+            core.query.isBlank() ||
+              item.title.contains(core.query, ignoreCase = true) ||
+              item.folderName.contains(core.query, ignoreCase = true) ||
+              item.formatBadge.contains(core.query, ignoreCase = true)
           }
           .let { seq ->
-            when (params.sort) {
+            when (core.sort) {
               LibrarySort.RECENT -> seq.sortedByDescending { it.addedAt }
               LibrarySort.NAME -> seq.sortedBy { it.title.lowercase() }
               LibrarySort.DURATION -> seq.sortedByDescending { it.durationMs }
@@ -179,27 +142,51 @@ class LibraryViewModel(
             }
           }
           .toList()
+      ProcessedLibrary(allItems, filtered, folders, core)
+    }.flowOn(Dispatchers.Default)
 
+  private val libraryCollections =
+    combine(
+      repository.lastPlayed,
+      repository.recentlyPlayed,
+      repository.streams,
+      repository.playlistsWithItems,
+    ) { lastPlayed, recentlyPlayed, streams, playlists ->
+      LibraryCollections(lastPlayed, recentlyPlayed, streams, playlists)
+    }
+
+  private val uiFlags =
+    combine(isGridMode, isImporting, message) { grid, importing, msg ->
+      Triple(grid, importing, msg)
+    }
+
+  val uiState: StateFlow<LibraryUiState> =
+    combine(
+      processedLibrary,
+      libraryCollections,
+      preferences.settingsFlow,
+      uiFlags,
+    ) { processed, collections, settings, flags ->
       LibraryUiState(
-        allItems = allItems,
-        filteredItems = filtered,
-        folders = folders,
-        selectedFolder = params.folder,
-        selectedFilter = params.filter,
-        sortOrder = params.sort,
-        searchQuery = params.query,
-        isGridMode = params.grid,
-        isImporting = params.importing,
-        lastPlayed = lastPlayed,
-        recentlyPlayed = recentlyPlayed,
-        streams = streams,
-        playlists = playlists,
+        allItems = processed.allItems,
+        filteredItems = processed.filteredItems,
+        folders = processed.folders,
+        selectedFolder = processed.core.folder,
+        selectedFilter = processed.core.filter,
+        sortOrder = processed.core.sort,
+        searchQuery = processed.core.query,
+        isGridMode = flags.first,
+        isImporting = flags.second,
+        lastPlayed = collections.lastPlayed,
+        recentlyPlayed = collections.recentlyPlayed,
+        streams = collections.streams,
+        playlists = collections.playlists,
         settings = settings,
-        message = params.message,
+        message = flags.third,
       )
     }.stateIn(
       scope = viewModelScope,
-      started = SharingStarted.WhileSubscribed(5000),
+      started = SharingStarted.Eagerly,
       initialValue = LibraryUiState(),
     )
 

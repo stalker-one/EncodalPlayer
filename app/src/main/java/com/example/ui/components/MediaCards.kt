@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
@@ -55,7 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -71,61 +72,61 @@ import com.example.util.ThumbnailHelper
 import com.example.util.formatDuration
 import com.example.util.formatFileSize
 
+private val ThumbnailScrimBrush =
+  Brush.verticalGradient(colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)))
+
 @Composable
 fun MediaThumbnailBox(
   entry: MediaEntryEntity,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
-  var bitmap by remember(entry.uri) { mutableStateOf<Bitmap?>(null) }
+  var bitmap by remember(entry.uri) {
+    mutableStateOf<ImageBitmap?>(ThumbnailHelper.getCachedThumbnail(entry.uri))
+  }
 
   LaunchedEffect(entry.uri) {
-    bitmap =
-      ThumbnailHelper.getOrCreateVideoThumbnail(
-        context = context,
-        uriString = entry.uri,
-        isStream = entry.isStream,
-        isAudioOnly = entry.isAudioOnly,
-      )
+    if (bitmap == null && !entry.isStream && !entry.isAudioOnly) {
+      bitmap =
+        ThumbnailHelper.getOrCreateVideoThumbnail(
+          context = context,
+          uriString = entry.uri,
+          isStream = entry.isStream,
+          isAudioOnly = entry.isAudioOnly,
+          isImage = entry.isImage,
+        )
+    }
   }
+
+  val surfaceHigh = MaterialTheme.colorScheme.surfaceContainerHigh
+  val surfaceLow = MaterialTheme.colorScheme.surfaceContainer
+  val placeholderBrush =
+    remember(surfaceHigh, surfaceLow) {
+      Brush.linearGradient(colors = listOf(surfaceHigh, surfaceLow))
+    }
 
   Box(
     modifier =
       modifier
         .clip(RoundedCornerShape(12.dp))
-        .background(
-          Brush.linearGradient(
-            colors =
-              listOf(
-                MaterialTheme.colorScheme.surfaceContainerHigh,
-                MaterialTheme.colorScheme.surfaceContainer,
-              )
-          )
-        ),
+        .background(placeholderBrush),
     contentAlignment = Alignment.Center,
   ) {
     val bmp = bitmap
     if (bmp != null) {
       Image(
-        bitmap = bmp.asImageBitmap(),
+        bitmap = bmp,
         contentDescription = entry.title,
         contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize(),
       )
-      Box(
-        modifier =
-          Modifier.fillMaxSize()
-            .background(
-              Brush.verticalGradient(
-                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f))
-              )
-            )
-      )
+      Box(modifier = Modifier.fillMaxSize().background(ThumbnailScrimBrush))
     } else {
       Icon(
         imageVector =
           when {
             entry.isStream -> Icons.Default.Public
+            entry.isImage -> Icons.Default.Image
             entry.isAudioOnly -> Icons.Default.MusicNote
             else -> Icons.Default.VideoFile
           },
@@ -372,20 +373,22 @@ fun MediaGridCard(
           entry = entry,
           modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
         )
-        Box(
-          modifier =
-            Modifier.align(Alignment.Center)
-              .size(38.dp)
-              .clip(CircleShape)
-              .background(Color.Black.copy(alpha = 0.55f)),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            imageVector = Icons.Default.PlayArrow,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(22.dp),
-          )
+        if (!entry.isImage) {
+          Box(
+            modifier =
+              Modifier.align(Alignment.Center)
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.55f)),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = Icons.Default.PlayArrow,
+              contentDescription = null,
+              tint = Color.White,
+              modifier = Modifier.size(22.dp),
+            )
+          }
         }
       }
       Row(

@@ -4,14 +4,14 @@
     <string name="nav_playlists">Playlists</string>
     <string name="nav_streams">Streams</string>
     <string name="nav_settings">Settings</string>
-    <string name="action_pick_videos">Pick Videos</string>
+    <string name="action_pick_videos">Media &amp; Photos</string>
     <string name="action_open_files">Open Files</string>
     <string name="action_open_folder">Open Folder</string>
     <string name="action_add_stream">Stream URL</string>
     <string name="action_resume_last">Resume</string>
     <string name="action_load_samples">Sample Streams</string>
     <string name="empty_library_title">Your Cinema Library Awaits</string>
-    <string name="empty_library_subtitle">Add local videos or audio files with zero-permission Picker/SAF, link a folder, or stream any HLS, DASH, or MP4 URL.</string>
+    <string name="empty_library_subtitle">Tap Media &amp; Photos to pick videos and images across your device without storage permissions, link a folder to auto-scan, or stream any URL.</string>
     <string name="player_locked_hint">Screen Locked • Tap to Unlock</string>
     <string name="cd_back">Navigate back</string>
     <string name="cd_play_pause">Play or pause</string>

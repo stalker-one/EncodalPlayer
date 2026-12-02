@@ -21,6 +21,7 @@ data class MediaEntryEntity(
   val height: Int = 0,
   val isStream: Boolean = false,
   val isAudioOnly: Boolean = false,
+  val isImage: Boolean = false,
   val isFavorite: Boolean = false,
   val subtitleUri: String? = null,
   val subtitleLabel: String? = null,
@@ -39,6 +40,12 @@ data class MediaEntryEntity(
         lowerUri.contains(".flac") || mimeType.contains("flac", ignoreCase = true) -> "FLAC"
         lowerUri.contains(".mp3") || mimeType.contains("mpeg", ignoreCase = true) -> "MP3"
         lowerUri.contains(".aac") || lowerUri.contains(".m4a") -> "AAC"
+        lowerUri.contains(".png") || mimeType.contains("png", ignoreCase = true) -> "PNG"
+        lowerUri.contains(".webp") || mimeType.contains("webp", ignoreCase = true) -> "WEBP"
+        lowerUri.contains(".gif") || mimeType.contains("gif", ignoreCase = true) -> "GIF"
+        lowerUri.contains(".heic") || mimeType.contains("heic", ignoreCase = true) -> "HEIC"
+        lowerUri.contains(".jpg") || lowerUri.contains(".jpeg") || mimeType.contains("jpeg", ignoreCase = true) -> "JPG"
+        isImage -> "IMG"
         isAudioOnly -> "AUDIO"
         isStream -> "STREAM"
         else -> "MP4"

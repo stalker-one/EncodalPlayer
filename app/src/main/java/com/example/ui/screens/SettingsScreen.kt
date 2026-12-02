@@ -216,7 +216,9 @@ fun SettingsScreen(
                   val targetUrl = updateState.apkDownloadUrl ?: updateState.releaseUrl
                   Button(
                     onClick = {
-                      context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                      runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                      }
                     },
                     colors =
                       ButtonDefaults.buttonColors(
@@ -231,9 +233,11 @@ fun SettingsScreen(
                   }
                   OutlinedButton(
                     onClick = {
-                      context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse(updateState.releaseUrl))
-                      )
+                      runCatching {
+                        context.startActivity(
+                          Intent(Intent.ACTION_VIEW, Uri.parse(updateState.releaseUrl))
+                        )
+                      }
                     },
                   ) {
                     Icon(Icons.Default.OpenInBrowser, null, modifier = Modifier.size(16.dp))
@@ -241,6 +245,11 @@ fun SettingsScreen(
                     Text("Release Page")
                   }
                 }
+                Text(
+                  text = "Tip: If upgrading from a very old build shows a package conflict, uninstall the old version once; all new builds share the same signing key.",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
               }
             }
           }

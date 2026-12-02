@@ -8,6 +8,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -55,7 +60,9 @@ import com.example.data.local.MediaEntryEntity
 import com.example.ui.components.AddStreamDialog
 import com.example.ui.components.AddToPlaylistDialog
 import com.example.ui.components.CreatePlaylistDialog
+import com.example.ui.components.ImageViewerDialog
 import com.example.ui.components.MediaInfoDialog
+import com.example.ui.components.StartupSplashOverlay
 import com.example.ui.navigation.LibraryRoute
 import com.example.ui.navigation.PlayerRoute
 import com.example.ui.navigation.PlaylistsRoute
@@ -144,20 +151,22 @@ private fun EncodalAppShell(
   val navController = rememberNavController()
   val snackbarHostState = remember { SnackbarHostState() }
 
+  var showStartupSplash by rememberSaveable { mutableStateOf(externalUri.isNullOrBlank()) }
   var showAddStreamDialog by remember { mutableStateOf(false) }
   var showCreatePlaylistDialog by remember { mutableStateOf(false) }
   var mediaForInfo by remember { mutableStateOf<MediaEntryEntity?>(null) }
   var mediaForPlaylist by remember { mutableStateOf<MediaEntryEntity?>(null) }
+  var mediaForImageViewer by remember { mutableStateOf<MediaEntryEntity?>(null) }
 
-  // Zero-permission Photo Picker for multiple videos
+  // Zero-permission Photo Picker for multiple videos & images across all device albums
   val videoPickerLauncher =
     rememberLauncherForActivityResult(
       contract = ActivityResultContracts.PickMultipleVisualMedia(),
     ) { uris ->
-      libraryViewModel.importPickedUris(uris, folderName = "Picked Videos")
+      libraryViewModel.importPickedUris(uris, folderName = "Media & Photos")
     }
 
-  // Zero-permission SAF multi-file picker (video + audio)
+  // Zero-permission SAF multi-file picker (video + audio + images)
   val documentPickerLauncher =
     rememberLauncherForActivityResult(
       contract = ActivityResultContracts.OpenMultipleDocuments(),
@@ -191,6 +200,7 @@ private fun EncodalAppShell(
 
   LaunchedEffect(externalUri) {
     if (!externalUri.isNullOrBlank()) {
+      showStartupSplash = false
       navController.navigate(PlayerRoute(directUri = externalUri))
       onConsumedExternalUri()
     }
@@ -232,8 +242,9 @@ private fun EncodalAppShell(
       ),
     )
 
-  BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-    val isExpanded = maxWidth >= 600.dp
+  Box(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+      val isExpanded = maxWidth >= 600.dp
 
     Scaffold(
       snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -314,6 +325,10 @@ private fun EncodalAppShell(
         NavHost(
           navController = navController,
           startDestination = LibraryRoute,
+          enterTransition = { fadeIn(animationSpec = tween(160)) },
+          exitTransition = { fadeOut(animationSpec = tween(120)) },
+          popEnterTransition = { fadeIn(animationSpec = tween(160)) },
+          popExitTransition = { fadeOut(animationSpec = tween(120)) },
           modifier = Modifier.weight(1f).fillMaxSize(),
         ) {
           composable<LibraryRoute> {
@@ -321,17 +336,23 @@ private fun EncodalAppShell(
               uiState = libraryState,
               onPickVideos = {
                 videoPickerLauncher.launch(
-                  PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                  PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                 )
               },
               onOpenDocuments = {
-                documentPickerLauncher.launch(arrayOf("video/*", "audio/*"))
+                documentPickerLauncher.launch(arrayOf("video/*", "audio/*", "image/*"))
               },
               onOpenFolder = { folderPickerLauncher.launch(null) },
               onRescanFolders = { libraryViewModel.rescanLinkedFolders() },
               onOpenStreamDialog = { showAddStreamDialog = true },
               onLoadSampleStreams = { libraryViewModel.loadSampleStreams() },
-              onPlayMedia = { entry -> navController.navigate(PlayerRoute(mediaId = entry.id)) },
+              onPlayMedia = { entry ->
+                if (entry.isImage) {
+                  mediaForImageViewer = entry
+                } else {
+                  navController.navigate(PlayerRoute(mediaId = entry.id))
+                }
+              },
               onToggleFavorite = { libraryViewModel.toggleFavorite(it) },
               onAddToPlaylist = { mediaForPlaylist = it },
               onShowInfo = { mediaForInfo = it },
@@ -455,18 +476,34 @@ private fun EncodalAppShell(
     MediaInfoDialog(entry = entry, onDismiss = { mediaForInfo = null })
   }
 
-  mediaForPlaylist?.let { entry ->
-    AddToPlaylistDialog(
-      playlists = libraryState.playlists,
-      onSelectPlaylist = { playlistId ->
-        libraryViewModel.addToPlaylist(playlistId, entry.id)
-        mediaForPlaylist = null
-      },
-      onCreateNew = {
-        mediaForPlaylist = null
-        showCreatePlaylistDialog = true
-      },
-      onDismiss = { mediaForPlaylist = null },
+    mediaForPlaylist?.let { entry ->
+      AddToPlaylistDialog(
+        playlists = libraryState.playlists,
+        onSelectPlaylist = { playlistId ->
+          libraryViewModel.addToPlaylist(playlistId, entry.id)
+          mediaForPlaylist = null
+        },
+        onCreateNew = {
+          mediaForPlaylist = null
+          showCreatePlaylistDialog = true
+        },
+        onDismiss = { mediaForPlaylist = null },
+      )
+    }
+
+    mediaForImageViewer?.let { entry ->
+      val latest = libraryState.allItems.firstOrNull { it.id == entry.id } ?: entry
+      ImageViewerDialog(
+        entry = latest,
+        onToggleFavorite = { libraryViewModel.toggleFavorite(latest) },
+        onShowInfo = { mediaForInfo = latest },
+        onDismiss = { mediaForImageViewer = null },
+      )
+    }
+
+    StartupSplashOverlay(
+      visible = showStartupSplash,
+      onFinished = { showStartupSplash = false },
     )
   }
 }

@@ -253,24 +253,30 @@ class PlayerViewModel(
       viewModelScope.launch {
         var tickCount = 0
         while (true) {
-          delay(400L)
           val mc = controller
-          if (mc != null) {
-            val pos = mc.currentPosition.coerceAtLeast(0L)
-            val dur = mc.duration.coerceAtLeast(0L)
-            val buf = mc.bufferedPosition.coerceAtLeast(0L)
+          if (mc == null || !mc.isPlaying) {
+            delay(500L)
+            continue
+          }
+          delay(250L)
+          val pos = mc.currentPosition.coerceAtLeast(0L)
+          val dur = mc.duration.coerceAtLeast(0L)
+          val buf = mc.bufferedPosition.coerceAtLeast(0L)
+          val playing = mc.isPlaying
+          val cur = _uiState.value
+          if (cur.currentPositionMs != pos || cur.durationMs != dur || cur.bufferedPositionMs != buf || cur.isPlaying != playing) {
             _uiState.update {
               it.copy(
                 currentPositionMs = pos,
                 durationMs = dur,
                 bufferedPositionMs = buf,
-                isPlaying = mc.isPlaying,
+                isPlaying = playing,
               )
             }
-            tickCount++
-            if (tickCount % 10 == 0 && mc.isPlaying) {
-              persistCurrentProgress()
-            }
+          }
+          tickCount++
+          if (tickCount % 16 == 0 && playing) {
+            persistCurrentProgress()
           }
         }
       }

@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -12,8 +13,20 @@ import com.example.data.local.PlaylistEntity
 import com.example.data.local.PlaylistMediaCrossRef
 import com.example.data.local.PlaylistWithItems
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+
+private data class ScannedDocument(
+  val uri: Uri,
+  val displayName: String,
+  val mimeType: String,
+  val sizeBytes: Long,
+)
 
 class MediaRepository(
   private val context: Context,
@@ -31,7 +44,8 @@ class MediaRepository(
 
   suspend fun importPickedUris(uris: List<Uri>, folderName: String = "Device Media"): List<MediaEntryEntity> =
     withContext(Dispatchers.IO) {
-      val imported = mutableListOf<MediaEntryEntity>()
+      if (uris.isEmpty()) return@withContext emptyList()
+
       for (uri in uris) {
         try {
           context.contentResolver.takePersistableUriPermission(
@@ -39,32 +53,58 @@ class MediaRepository(
             Intent.FLAG_GRANT_READ_URI_PERMISSION,
           )
         } catch (_: SecurityException) {
-          // Photo Picker URIs may not support persistable permissions on older API levels
         } catch (_: IllegalArgumentException) {}
+      }
 
-        val entry = extractEntryFromUri(uri, folderName)
-        if (entry != null) {
-          val existing = mediaDao.getMediaByUri(entry.uri)
-          if (existing == null) {
-            val newId = mediaDao.insertMediaIgnore(entry)
-            if (newId > 0) imported += entry.copy(id = newId)
-          } else {
-            imported += existing
-          }
+      val existingUriSet = mediaDao.getAllMediaUris().toHashSet()
+      val newUris = mutableListOf<Uri>()
+      val alreadyStored = mutableListOf<MediaEntryEntity>()
+
+      for (uri in uris) {
+        val uriStr = uri.toString()
+        if (existingUriSet.contains(uriStr)) {
+          mediaDao.getMediaByUri(uriStr)?.let { alreadyStored += it }
+        } else {
+          newUris += uri
         }
       }
-      imported
+
+      val newEntries =
+        if (newUris.isEmpty()) {
+          emptyList()
+        } else {
+          val limiter = Semaphore(4)
+          coroutineScope {
+            newUris
+              .map { uri ->
+                async {
+                  limiter.withPermit { extractEntryFromUri(uri, folderName) }
+                }
+              }
+              .awaitAll()
+              .filterNotNull()
+          }
+        }
+
+      val inserted = mutableListOf<MediaEntryEntity>()
+      if (newEntries.isNotEmpty()) {
+        val rowIds = mediaDao.insertMediaAll(newEntries)
+        newEntries.forEachIndexed { idx, entry ->
+          val rowId = rowIds.getOrNull(idx) ?: -1L
+          if (rowId > 0L) inserted += entry.copy(id = rowId)
+        }
+      }
+      alreadyStored + inserted
     }
 
   suspend fun rescanLinkedFolders(folderUris: Set<String>): Int =
     withContext(Dispatchers.IO) {
+      if (folderUris.isEmpty()) return@withContext 0
+      val persisted = context.contentResolver.persistedUriPermissions
       var totalAdded = 0
       for (uriStr in folderUris) {
         val treeUri = Uri.parse(uriStr)
-        val hasPermission =
-          context.contentResolver.persistedUriPermissions.any {
-            it.uri == treeUri && it.isReadPermission
-          }
+        val hasPermission = persisted.any { it.uri == treeUri && it.isReadPermission }
         if (hasPermission) {
           totalAdded += importFolderTree(treeUri)
         }
@@ -86,47 +126,77 @@ class MediaRepository(
         queryDocumentDisplayName(treeUri, rootDocId)
           ?: rootDocId.substringAfterLast(':').substringAfterLast('/').ifBlank { "Folder" }
 
-      val foundUris = mutableListOf<Uri>()
-      scanDocumentDirectory(treeUri, rootDocId, foundUris, depth = 0)
-      var count = 0
-      for (uri in foundUris) {
-        val entry = extractEntryFromUri(uri, folderTitle) ?: continue
-        val existing = mediaDao.getMediaByUri(entry.uri)
-        if (existing == null) {
-          val id = mediaDao.insertMediaIgnore(entry)
-          if (id > 0) count++
+      val foundDocs = mutableListOf<ScannedDocument>()
+      scanDocumentDirectory(treeUri, rootDocId, foundDocs, depth = 0)
+      if (foundDocs.isEmpty()) return@withContext 0
+
+      // O(1) skip for already-indexed URIs BEFORE opening MediaMetadataRetriever
+      val existingUriSet = mediaDao.getAllMediaUris().toHashSet()
+      val newDocs = foundDocs.filter { !existingUriSet.contains(it.uri.toString()) }
+      if (newDocs.isEmpty()) return@withContext 0
+
+      val limiter = Semaphore(4)
+      val newEntries =
+        coroutineScope {
+          newDocs
+            .map { doc ->
+              async {
+                limiter.withPermit {
+                  extractEntryFromUri(
+                    uri = doc.uri,
+                    folderName = folderTitle,
+                    knownName = doc.displayName.takeIf { it.isNotBlank() },
+                    knownMime = doc.mimeType.takeIf { it.isNotBlank() },
+                    knownSize = doc.sizeBytes,
+                  )
+                }
+              }
+            }
+            .awaitAll()
+            .filterNotNull()
         }
-      }
-      count
+
+      if (newEntries.isEmpty()) return@withContext 0
+      val rowIds = mediaDao.insertMediaAll(newEntries)
+      rowIds.count { it > 0L }
     }
 
   private fun scanDocumentDirectory(
     treeUri: Uri,
     parentDocId: String,
-    outUris: MutableList<Uri>,
+    outDocs: MutableList<ScannedDocument>,
     depth: Int,
   ) {
-    if (depth > 4 || outUris.size >= 500) return
+    if (depth > 4 || outDocs.size >= 500) return
     val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
     val projection =
       arrayOf(
         DocumentsContract.Document.COLUMN_DOCUMENT_ID,
         DocumentsContract.Document.COLUMN_MIME_TYPE,
         DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        DocumentsContract.Document.COLUMN_SIZE,
       )
     try {
       context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
         val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
         val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
         val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-        while (cursor.moveToNext() && outUris.size < 500) {
+        val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+        while (cursor.moveToNext() && outDocs.size < 500) {
           val docId = cursor.getString(idCol)
           val mime = cursor.getString(mimeCol) ?: ""
-          val displayName = if (nameCol >= 0) cursor.getString(nameCol) ?: "" else ""
+          val displayName = if (nameCol >= 0 && !cursor.isNull(nameCol)) cursor.getString(nameCol) ?: "" else ""
+          val sizeBytes = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else 0L
           if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-            scanDocumentDirectory(treeUri, docId, outUris, depth + 1)
+            scanDocumentDirectory(treeUri, docId, outDocs, depth + 1)
           } else if (isSupportedMediaFile(mime, displayName)) {
-            outUris += DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+            outDocs +=
+              ScannedDocument(
+                uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId),
+                displayName = displayName,
+                mimeType = mime,
+                sizeBytes = sizeBytes,
+              )
           }
         }
       }
@@ -134,7 +204,9 @@ class MediaRepository(
   }
 
   private fun isSupportedMediaFile(mime: String, displayName: String): Boolean {
-    if (mime.startsWith("video/") || mime.startsWith("audio/")) return true
+    if (mime.startsWith("video/") || mime.startsWith("audio/") || mime.startsWith("image/")) {
+      return true
+    }
     val lower = displayName.lowercase()
     return SUPPORTED_MEDIA_EXTENSIONS.any { lower.endsWith(it) }
   }
@@ -152,54 +224,84 @@ class MediaRepository(
     }
   }
 
-  private fun extractEntryFromUri(uri: Uri, folderName: String): MediaEntryEntity? {
+  private fun extractEntryFromUri(
+    uri: Uri,
+    folderName: String,
+    knownName: String? = null,
+    knownMime: String? = null,
+    knownSize: Long = 0L,
+  ): MediaEntryEntity? {
     val resolver = context.contentResolver
-    var displayName = uri.lastPathSegment?.substringAfterLast('/') ?: "Media File"
-    var sizeBytes = 0L
-    var mimeType = resolver.getType(uri) ?: "video/mp4"
+    var displayName = knownName ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Media File"
+    var sizeBytes = knownSize
+    val mimeType = knownMime ?: resolver.getType(uri) ?: "video/mp4"
 
-    try {
-      resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
-        cursor ->
-        if (cursor.moveToFirst()) {
-          val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-          val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
-          if (nameIdx >= 0 && !cursor.isNull(nameIdx)) {
-            displayName = cursor.getString(nameIdx)
-          }
-          if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
-            sizeBytes = cursor.getLong(sizeIdx)
+    if (knownName == null || knownSize <= 0L) {
+      try {
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
+          cursor ->
+          if (cursor.moveToFirst()) {
+            val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (knownName == null && nameIdx >= 0 && !cursor.isNull(nameIdx)) {
+              displayName = cursor.getString(nameIdx)
+            }
+            if (knownSize <= 0L && sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+              sizeBytes = cursor.getLong(sizeIdx)
+            }
           }
         }
-      }
-    } catch (_: Exception) {}
+      } catch (_: Exception) {}
+    }
 
     val cleanTitle = displayName.substringBeforeLast('.').ifBlank { displayName }
-    val isAudio = mimeType.startsWith("audio/") ||
-      displayName.endsWith(".mp3", true) ||
-      displayName.endsWith(".flac", true) ||
-      displayName.endsWith(".aac", true) ||
-      displayName.endsWith(".m4a", true) ||
-      displayName.endsWith(".ogg", true)
+    val isImage =
+      mimeType.startsWith("image/") ||
+        IMAGE_EXTENSIONS.any { displayName.endsWith(it, ignoreCase = true) }
+    val isAudio =
+      !isImage &&
+        (mimeType.startsWith("audio/") ||
+          displayName.endsWith(".mp3", true) ||
+          displayName.endsWith(".flac", true) ||
+          displayName.endsWith(".aac", true) ||
+          displayName.endsWith(".m4a", true) ||
+          displayName.endsWith(".ogg", true) ||
+          displayName.endsWith(".wav", true) ||
+          displayName.endsWith(".opus", true))
 
     var durationMs = 0L
     var width = 0
     var height = 0
-    val retriever = MediaMetadataRetriever()
-    try {
-      retriever.setDataSource(context, uri)
-      durationMs =
-        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-      width =
-        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
-          ?: 0
-      height =
-        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
-          ?: 0
-    } catch (_: Exception) {} finally {
+
+    if (isImage) {
       try {
-        retriever.release()
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { stream ->
+          BitmapFactory.decodeStream(stream, null, opts)
+        }
+        width = opts.outWidth.coerceAtLeast(0)
+        height = opts.outHeight.coerceAtLeast(0)
       } catch (_: Exception) {}
+    } else {
+      val retriever = MediaMetadataRetriever()
+      try {
+        retriever.setDataSource(context, uri)
+        durationMs =
+          retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+            ?: 0L
+        if (!isAudio) {
+          width =
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
+              ?: 0
+          height =
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
+              ?: 0
+        }
+      } catch (_: Exception) {} finally {
+        try {
+          retriever.release()
+        } catch (_: Exception) {}
+      }
     }
 
     return MediaEntryEntity(
@@ -213,6 +315,7 @@ class MediaRepository(
       height = height,
       isStream = false,
       isAudioOnly = isAudio,
+      isImage = isImage,
     )
   }
 
@@ -318,6 +421,9 @@ class MediaRepository(
   }
 
   companion object {
+    private val IMAGE_EXTENSIONS =
+      listOf(".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif", ".bmp")
+
     private val SUPPORTED_MEDIA_EXTENSIONS =
       listOf(
         ".mp4",
@@ -339,6 +445,6 @@ class MediaRepository(
         ".wav",
         ".ogg",
         ".opus",
-      )
+      ) + IMAGE_EXTENSIONS
   }
 }

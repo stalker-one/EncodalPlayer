@@ -21,6 +21,9 @@ interface MediaDao {
   @Query("SELECT * FROM media_entries WHERE lastPlayedAt > 0 ORDER BY lastPlayedAt DESC LIMIT 1")
   fun observeLastPlayed(): Flow<MediaEntryEntity?>
 
+  @Query("SELECT uri FROM media_entries")
+  suspend fun getAllMediaUris(): List<String>
+
   @Query("SELECT * FROM media_entries WHERE id = :id LIMIT 1")
   suspend fun getMediaById(id: Long): MediaEntryEntity?
 
@@ -29,6 +32,9 @@ interface MediaDao {
 
   @Insert(onConflict = OnConflictStrategy.IGNORE)
   suspend fun insertMediaIgnore(entry: MediaEntryEntity): Long
+
+  @Insert(onConflict = OnConflictStrategy.IGNORE)
+  suspend fun insertMediaAll(entries: List<MediaEntryEntity>): List<Long>
 
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertMedia(entry: MediaEntryEntity): Long

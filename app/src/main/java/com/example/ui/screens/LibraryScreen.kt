@@ -117,7 +117,7 @@ fun LibraryScreen(
       verticalArrangement = Arrangement.spacedBy(12.dp),
       modifier = modifier.fillMaxSize(),
     ) {
-      item(span = { GridItemSpan(maxLineSpan) }) {
+      item(span = { GridItemSpan(maxLineSpan) }, contentType = { "header" }) {
         LibraryHeaderSection(
           uiState = uiState,
           sortMenuOpen = sortMenuOpen,
@@ -137,7 +137,7 @@ fun LibraryScreen(
       }
 
       if (uiState.filteredItems.isEmpty()) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
+        item(span = { GridItemSpan(maxLineSpan) }, contentType = { "empty" }) {
           LibraryEmptyState(
             hasAnyMedia = uiState.allItems.isNotEmpty(),
             onPickVideos = onPickVideos,
@@ -146,7 +146,7 @@ fun LibraryScreen(
           )
         }
       } else {
-        items(uiState.filteredItems, key = { it.id }) { entry ->
+        items(uiState.filteredItems, key = { it.id }, contentType = { "media_grid" }) { entry ->
           MediaGridCard(
             entry = entry,
             onPlay = { onPlayMedia(entry) },
@@ -161,7 +161,7 @@ fun LibraryScreen(
       verticalArrangement = Arrangement.spacedBy(10.dp),
       modifier = modifier.fillMaxSize(),
     ) {
-      item {
+      item(contentType = "header") {
         LibraryHeaderSection(
           uiState = uiState,
           sortMenuOpen = sortMenuOpen,
@@ -181,7 +181,7 @@ fun LibraryScreen(
       }
 
       if (uiState.filteredItems.isEmpty()) {
-        item {
+        item(contentType = "empty") {
           LibraryEmptyState(
             hasAnyMedia = uiState.allItems.isNotEmpty(),
             onPickVideos = onPickVideos,
@@ -190,7 +190,7 @@ fun LibraryScreen(
           )
         }
       } else {
-        items(uiState.filteredItems, key = { it.id }) { entry ->
+        items(uiState.filteredItems, key = { it.id }, contentType = { "media_list" }) { entry ->
           MediaListCard(
             entry = entry,
             onPlay = { onPlayMedia(entry) },
@@ -610,7 +610,7 @@ private fun LibraryEmptyState(
             colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
             modifier = Modifier.testTag("empty_pick_videos_btn"),
           ) {
-            Text("Pick Videos", fontWeight = FontWeight.Bold)
+            Text("Media & Photos", fontWeight = FontWeight.Bold)
           }
           OutlinedButton(
             onClick = onOpenFolder,
