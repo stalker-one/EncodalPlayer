@@ -294,18 +294,18 @@ private fun EncodalAppShell(
         "nav_library",
       ),
       TopLevelTab(
-        PlaylistsRoute,
-        R.string.nav_playlists,
-        Icons.AutoMirrored.Filled.PlaylistPlay,
-        Icons.AutoMirrored.Outlined.PlaylistPlay,
-        "nav_playlists",
-      ),
-      TopLevelTab(
         StreamsRoute,
         R.string.nav_streams,
         Icons.Default.Public,
         Icons.Outlined.Public,
         "nav_streams",
+      ),
+      TopLevelTab(
+        PlaylistsRoute,
+        R.string.nav_playlists,
+        Icons.AutoMirrored.Filled.PlaylistPlay,
+        Icons.AutoMirrored.Outlined.PlaylistPlay,
+        "nav_playlists",
       ),
       TopLevelTab(
         SettingsRoute,
