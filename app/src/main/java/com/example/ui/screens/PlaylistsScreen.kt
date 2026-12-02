@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.local.MediaEntryEntity
 import com.example.data.local.PlaylistWithItems
 import com.example.data.repository.DeviceMediaFile
@@ -67,18 +68,19 @@ fun PlaylistsScreen(
     verticalArrangement = Arrangement.spacedBy(16.dp),
     modifier = modifier.fillMaxSize(),
   ) {
-    item {
+    item(contentType = "music_hero") {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Column {
-          Text("Music", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+          Text("Encodal Music", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
           Text(
-            "Your audio library, recent playback, and playlists",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            "HI-RES LOSSLESS AUDIO ENGINE",
+            style = MaterialTheme.typography.labelSmall,
+            color = ElectricCyan,
+            letterSpacing = 1.1.sp,
           )
         }
         Button(
@@ -88,7 +90,45 @@ fun PlaylistsScreen(
         ) {
           Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(4.dp))
-          Text("New", fontWeight = FontWeight.Bold)
+          Text("Playlist", fontWeight = FontWeight.Bold)
+        }
+      }
+
+      Spacer(modifier = Modifier.height(8.dp))
+      Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier.fillMaxWidth().border(1.dp, ElectricCyan.copy(alpha = 0.28f), RoundedCornerShape(22.dp)),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(16.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+          Surface(
+            color = ElectricCyan.copy(alpha = 0.14f),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.size(104.dp),
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(Icons.Default.MusicNote, null, tint = ElectricCyan, modifier = Modifier.size(54.dp))
+            }
+          }
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Your Sound. Your Space.", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+              "Device audio, favourites, recent tracks and playlists in one place.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              listOf("DEVICE AUDIO", "PLAYLISTS").forEach { tag ->
+                Surface(color = ElectricCyan.copy(alpha = 0.12f), shape = RoundedCornerShape(6.dp)) {
+                  Text(tag, color = ElectricCyan, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
+                }
+              }
+            }
+          }
         }
       }
     }
