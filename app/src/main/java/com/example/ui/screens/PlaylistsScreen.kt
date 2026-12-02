@@ -70,7 +70,7 @@ fun PlaylistsScreen(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Column {
-          Text("Playlists & History", style = MaterialTheme.typography.headlineSmall)
+          Text("Playlists & History", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
           Text(
             "Organize queues and jump back into recent playback",
             style = MaterialTheme.typography.bodySmall,
