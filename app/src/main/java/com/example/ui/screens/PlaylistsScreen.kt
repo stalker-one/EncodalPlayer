@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.MediaEntryEntity
 import com.example.data.local.PlaylistWithItems
+import com.example.data.repository.DeviceMediaFile
 import com.example.ui.components.MediaThumbnailBox
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ObsidianBg
@@ -56,6 +58,8 @@ fun PlaylistsScreen(
   onPlayPlaylist: (PlaylistWithItems) -> Unit,
   onDeletePlaylist: (Long) -> Unit,
   onPlayRecent: (MediaEntryEntity) -> Unit,
+  audioFiles: List<DeviceMediaFile>,
+  onPlayDeviceAudio: (DeviceMediaFile) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   LazyColumn(
@@ -70,9 +74,9 @@ fun PlaylistsScreen(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Column {
-          Text("Playlists & History", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+          Text("Music", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
           Text(
-            "Organize queues and jump back into recent playback",
+            "Your audio library, recent playback, and playlists",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -125,8 +129,80 @@ fun PlaylistsScreen(
       }
     }
 
+
     item {
-      Text("Custom Playlists", style = MaterialTheme.typography.titleMedium)
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Icon(Icons.Default.MusicNote, null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
+        Text("Device Music (${audioFiles.size})", style = MaterialTheme.typography.titleMedium)
+      }
+    }
+
+    if (audioFiles.isEmpty()) {
+      item {
+        Card(
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+          shape = RoundedCornerShape(16.dp),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Icon(Icons.Default.MusicNote, null, tint = ElectricCyan, modifier = Modifier.size(28.dp))
+            Column {
+              Text("No device audio found", style = MaterialTheme.typography.titleSmall)
+              Text(
+                "Audio files on your device will appear here automatically.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
+      }
+    } else {
+      items(audioFiles, key = { "audio_${it.id}_${it.bucketId}" }, contentType = { "audio_file" }) { audio ->
+        Card(
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.fillMaxWidth().clickable { onPlayDeviceAudio(audio) },
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Surface(
+              color = ElectricCyan.copy(alpha = 0.14f),
+              shape = RoundedCornerShape(10.dp),
+              modifier = Modifier.size(44.dp),
+            ) {
+              Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.MusicNote, null, tint = ElectricCyan, modifier = Modifier.size(24.dp))
+              }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Text(audio.title.ifBlank { audio.displayName }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              Text(
+                audio.folderName,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+            Icon(Icons.Default.PlayArrow, "Play audio", tint = ElectricCyan)
+          }
+        }
+      }
+    }
+
+    item {
+      Text("Your Playlists", style = MaterialTheme.typography.titleMedium)
     }
 
     if (playlists.isEmpty()) {
