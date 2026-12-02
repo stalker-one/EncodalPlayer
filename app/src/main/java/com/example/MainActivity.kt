@@ -197,9 +197,20 @@ private fun EncodalAppShell(
       } else {
         mediaPermissions.toList()
       }
+    val hasSelectedVisualMediaAccess =
+      Build.VERSION.SDK_INT >= 34 &&
+        ContextCompat.checkSelfPermission(
+          context,
+          Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+        ) == PackageManager.PERMISSION_GRANTED
+
     val missingPermissions =
-      requiredPermissions.filter {
-        ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+      requiredPermissions.filter { permission ->
+        val isVisualMediaPermission =
+          permission == Manifest.permission.READ_MEDIA_IMAGES ||
+            permission == Manifest.permission.READ_MEDIA_VIDEO
+        !(hasSelectedVisualMediaAccess && isVisualMediaPermission) &&
+          ContextCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED
       }
     if (missingPermissions.isNotEmpty()) {
       mediaPermissionLauncher.launch(mediaPermissions)
