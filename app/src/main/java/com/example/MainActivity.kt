@@ -57,11 +57,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.example.data.local.MediaEntryEntity
+import com.example.data.repository.MediaStoreItemType
 import com.example.ui.components.AddStreamDialog
 import com.example.ui.components.AddToPlaylistDialog
 import com.example.ui.components.CreatePlaylistDialog
 import com.example.ui.components.ImageViewerDialog
-import com.example.ui.components.MediaAccessPromptDialog
 import com.example.ui.components.MediaInfoDialog
 import com.example.ui.components.StartupSplashOverlay
 import com.example.ui.navigation.LibraryRoute
@@ -76,6 +76,8 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StreamsScreen
 import com.example.ui.theme.EncodalPlayerTheme
 import com.example.ui.viewmodel.LibraryViewModel
+import com.example.ui.viewmodel.MediaStoreFilter
+import com.example.ui.viewmodel.MediaStoreViewModel
 import com.example.ui.viewmodel.PlayerViewModel
 
 private data class TopLevelTab(
@@ -105,6 +107,10 @@ class MainActivity : ComponentActivity() {
               appContainer.playerPreferences,
             )
         )
+      val mediaStoreViewModel: MediaStoreViewModel =
+        viewModel(
+          factory = MediaStoreViewModel.Factory(appContainer.mediaStoreRepository)
+        )
       val playerViewModel: PlayerViewModel =
         viewModel(
           factory =
@@ -120,6 +126,7 @@ class MainActivity : ComponentActivity() {
       EncodalPlayerTheme(darkTheme = libraryState.settings.useDarkTheme) {
         EncodalAppShell(
           libraryViewModel = libraryViewModel,
+          mediaStoreViewModel = mediaStoreViewModel,
           playerViewModel = playerViewModel,
           externalUri = externalLaunchUri.value,
           onConsumedExternalUri = { externalLaunchUri.value = null },
@@ -143,11 +150,13 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun EncodalAppShell(
   libraryViewModel: LibraryViewModel,
+  mediaStoreViewModel: MediaStoreViewModel,
   playerViewModel: PlayerViewModel,
   externalUri: String?,
   onConsumedExternalUri: () -> Unit,
 ) {
   val libraryState by libraryViewModel.uiState.collectAsStateWithLifecycle()
+  val mediaStoreState by mediaStoreViewModel.uiState.collectAsStateWithLifecycle()
   val updateState by libraryViewModel.updateState.collectAsStateWithLifecycle()
   val navController = rememberNavController()
   val snackbarHostState = remember { SnackbarHostState() }
@@ -335,6 +344,7 @@ private fun EncodalAppShell(
           composable<LibraryRoute> {
             LibraryScreen(
               uiState = libraryState,
+              mediaStoreState = mediaStoreState,
               onPickVideos = {
                 videoPickerLauncher.launch(
                   PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
@@ -354,6 +364,18 @@ private fun EncodalAppShell(
                   navController.navigate(PlayerRoute(mediaId = entry.id))
                 }
               },
+              onPlayDeviceMediaFile = { file ->
+                if (file.type == MediaStoreItemType.IMAGE) {
+                  mediaForImageViewer = file.toMediaEntryEntity()
+                } else {
+                  navController.navigate(
+                    PlayerRoute(
+                      directUri = file.contentUri,
+                      title = file.title,
+                    )
+                  )
+                }
+              },
               onToggleFavorite = { libraryViewModel.toggleFavorite(it) },
               onAddToPlaylist = { mediaForPlaylist = it },
               onShowInfo = { mediaForInfo = it },
@@ -361,9 +383,17 @@ private fun EncodalAppShell(
               onFolderSelected = { libraryViewModel.setFolder(it) },
               onFilterSelected = { libraryViewModel.setFilter(it) },
               onSortSelected = { libraryViewModel.setSortOrder(it) },
-              onSearchQueryChanged = { libraryViewModel.setSearchQuery(it) },
+              onSearchQueryChanged = { query ->
+                libraryViewModel.setSearchQuery(query)
+                mediaStoreViewModel.setSearchQuery(query)
+              },
               onToggleGridMode = { libraryViewModel.toggleGridMode() },
               onToggleFoldersView = { libraryViewModel.toggleFoldersView() },
+              onSelectMediaStoreFolder = { mediaStoreViewModel.selectFolder(it) },
+              onMediaStoreFilterSelected = { filter: MediaStoreFilter ->
+                mediaStoreViewModel.setFilter(filter)
+              },
+              onRefreshMediaStore = { mediaStoreViewModel.refresh() },
               isExpandedWidth = isExpanded,
             )
           }
@@ -500,22 +530,6 @@ private fun EncodalAppShell(
         onToggleFavorite = { libraryViewModel.toggleFavorite(latest) },
         onShowInfo = { mediaForInfo = latest },
         onDismiss = { mediaForImageViewer = null },
-      )
-    }
-
-    if (!showStartupSplash && !libraryState.settings.onboardingShown && libraryState.allItems.isEmpty()) {
-      MediaAccessPromptDialog(
-        onBrowseMediaAndPhotos = {
-          libraryViewModel.markOnboardingShown()
-          videoPickerLauncher.launch(
-            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
-          )
-        },
-        onLinkDeviceFolder = {
-          libraryViewModel.markOnboardingShown()
-          folderPickerLauncher.launch(null)
-        },
-        onDismiss = { libraryViewModel.markOnboardingShown() },
       )
     }
 

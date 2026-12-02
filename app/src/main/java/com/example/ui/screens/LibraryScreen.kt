@@ -31,14 +31,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.PermMedia
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VideoLibrary
@@ -63,6 +66,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.MediaEntryEntity
+import com.example.data.repository.DeviceMediaFile
 import com.example.ui.components.FolderSummaryCard
 import com.example.ui.components.MediaGridCard
 import com.example.ui.components.MediaListCard
@@ -88,11 +93,14 @@ import com.example.ui.theme.ObsidianBg
 import com.example.ui.viewmodel.LibraryFilter
 import com.example.ui.viewmodel.LibrarySort
 import com.example.ui.viewmodel.LibraryUiState
+import com.example.ui.viewmodel.MediaStoreFilter
+import com.example.ui.viewmodel.MediaStoreUiState
 import com.example.util.formatDuration
 
 @Composable
 fun LibraryScreen(
   uiState: LibraryUiState,
+  mediaStoreState: MediaStoreUiState,
   onPickVideos: () -> Unit,
   onOpenDocuments: () -> Unit,
   onOpenFolder: () -> Unit,
@@ -100,6 +108,7 @@ fun LibraryScreen(
   onOpenStreamDialog: () -> Unit,
   onLoadSampleStreams: () -> Unit,
   onPlayMedia: (MediaEntryEntity) -> Unit,
+  onPlayDeviceMediaFile: (DeviceMediaFile) -> Unit,
   onToggleFavorite: (MediaEntryEntity) -> Unit,
   onAddToPlaylist: (MediaEntryEntity) -> Unit,
   onShowInfo: (MediaEntryEntity) -> Unit,
@@ -110,23 +119,37 @@ fun LibraryScreen(
   onSearchQueryChanged: (String) -> Unit,
   onToggleGridMode: () -> Unit,
   onToggleFoldersView: () -> Unit,
+  onSelectMediaStoreFolder: (String?) -> Unit,
+  onMediaStoreFilterSelected: (MediaStoreFilter) -> Unit,
+  onRefreshMediaStore: () -> Unit,
   isExpandedWidth: Boolean,
   modifier: Modifier = Modifier,
 ) {
   var sortMenuOpen by remember { mutableStateOf(false) }
+  var showDeviceStore by rememberSaveable { mutableStateOf(false) }
 
-  BackHandler(enabled = uiState.isFoldersView && uiState.selectedFolder != null) {
+  BackHandler(enabled = showDeviceStore && mediaStoreState.selectedFolderBucketId != null) {
+    onSelectMediaStoreFolder(null)
+  }
+
+  BackHandler(enabled = !showDeviceStore && uiState.isFoldersView && uiState.selectedFolder != null) {
     onFolderSelected(null)
   }
 
   val showingFoldersList =
-    uiState.isFoldersView &&
+    !showDeviceStore &&
+      uiState.isFoldersView &&
       uiState.selectedFolder == null &&
       uiState.searchQuery.isBlank() &&
       uiState.selectedFilter == LibraryFilter.ALL &&
-      uiState.folderGroups.isNotEmpty()
+      (uiState.folderGroups.isNotEmpty() || mediaStoreState.folders.isNotEmpty())
 
-  if (uiState.isGridMode && !showingFoldersList) {
+  val showingGridContent =
+    uiState.isGridMode &&
+      !showingFoldersList &&
+      (!showDeviceStore || mediaStoreState.selectedFolder != null)
+
+  if (showingGridContent) {
     LazyVerticalGrid(
       columns = GridCells.Fixed(if (isExpandedWidth) 3 else 2),
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -137,6 +160,8 @@ fun LibraryScreen(
       item(span = { GridItemSpan(maxLineSpan) }, contentType = { "header" }) {
         LibraryHeaderSection(
           uiState = uiState,
+          mediaStoreState = mediaStoreState,
+          showDeviceStore = showDeviceStore,
           sortMenuOpen = sortMenuOpen,
           onSortMenuChange = { sortMenuOpen = it },
           onPickVideos = onPickVideos,
@@ -146,20 +171,57 @@ fun LibraryScreen(
           onOpenStreamDialog = onOpenStreamDialog,
           onPlayMedia = onPlayMedia,
           onFolderSelected = onFolderSelected,
-          onFilterSelected = onFilterSelected,
+          onFilterSelected = {
+            showDeviceStore = false
+            onFilterSelected(it)
+          },
           onSortSelected = onSortSelected,
           onSearchQueryChanged = onSearchQueryChanged,
           onToggleGridMode = onToggleGridMode,
-          onToggleFoldersView = onToggleFoldersView,
+          onToggleFoldersView = {
+            showDeviceStore = false
+            onToggleFoldersView()
+          },
+          onSelectDeviceStore = {
+            showDeviceStore = true
+          },
+          onSelectMediaStoreFolder = onSelectMediaStoreFolder,
+          onMediaStoreFilterSelected = onMediaStoreFilterSelected,
+          onRefreshMediaStore = onRefreshMediaStore,
         )
       }
 
-      if (uiState.filteredItems.isEmpty()) {
+      if (showDeviceStore) {
+        val folderFiles = mediaStoreState.selectedFolderFiles
+        if (folderFiles.isEmpty()) {
+          item(span = { GridItemSpan(maxLineSpan) }, contentType = { "empty" }) {
+            MediaStoreEmptyCard(
+              errorMessage = mediaStoreState.errorMessage,
+              onRefresh = onRefreshMediaStore,
+              onPickVideos = onPickVideos,
+              onOpenFolder = onOpenFolder,
+            )
+          }
+        } else {
+          items(
+            folderFiles,
+            key = { "ms_grid_${it.type.name}_${it.id}" },
+            contentType = { "mediastore_grid" },
+          ) { file ->
+            val mapped = remember(file) { file.toMediaEntryEntity() }
+            MediaGridCard(
+              entry = mapped,
+              onPlay = { onPlayDeviceMediaFile(file) },
+              onToggleFavorite = { onPlayDeviceMediaFile(file) },
+            )
+          }
+        }
+      } else if (uiState.filteredItems.isEmpty()) {
         item(span = { GridItemSpan(maxLineSpan) }, contentType = { "empty" }) {
           LibraryEmptyState(
             hasAnyMedia = uiState.allItems.isNotEmpty(),
-            onPickVideos = onPickVideos,
-            onOpenFolder = onOpenFolder,
+            onRefreshMediaStore = onRefreshMediaStore,
+            onBrowseMedia = onPickVideos,
             onLoadSampleStreams = onLoadSampleStreams,
           )
         }
@@ -182,6 +244,8 @@ fun LibraryScreen(
       item(contentType = "header") {
         LibraryHeaderSection(
           uiState = uiState,
+          mediaStoreState = mediaStoreState,
+          showDeviceStore = showDeviceStore,
           sortMenuOpen = sortMenuOpen,
           onSortMenuChange = { sortMenuOpen = it },
           onPickVideos = onPickVideos,
@@ -191,27 +255,116 @@ fun LibraryScreen(
           onOpenStreamDialog = onOpenStreamDialog,
           onPlayMedia = onPlayMedia,
           onFolderSelected = onFolderSelected,
-          onFilterSelected = onFilterSelected,
+          onFilterSelected = {
+            showDeviceStore = false
+            onFilterSelected(it)
+          },
           onSortSelected = onSortSelected,
           onSearchQueryChanged = onSearchQueryChanged,
           onToggleGridMode = onToggleGridMode,
-          onToggleFoldersView = onToggleFoldersView,
+          onToggleFoldersView = {
+            showDeviceStore = false
+            onToggleFoldersView()
+          },
+          onSelectDeviceStore = {
+            showDeviceStore = true
+          },
+          onSelectMediaStoreFolder = onSelectMediaStoreFolder,
+          onMediaStoreFilterSelected = onMediaStoreFilterSelected,
+          onRefreshMediaStore = onRefreshMediaStore,
         )
       }
 
-      if (showingFoldersList) {
+      if (showDeviceStore) {
+        when {
+          mediaStoreState.isLoading -> {
+            item(contentType = "mediastore_loading") {
+              Box(
+                modifier = Modifier.fillMaxWidth().padding(32.dp),
+                contentAlignment = Alignment.Center,
+              ) {
+                CircularProgressIndicator(color = ElectricCyan)
+              }
+            }
+          }
+          mediaStoreState.errorMessage != null || mediaStoreState.folders.isEmpty() -> {
+            item(contentType = "mediastore_empty") {
+              MediaStoreEmptyCard(
+                errorMessage = mediaStoreState.errorMessage,
+                onRefresh = onRefreshMediaStore,
+                onPickVideos = onPickVideos,
+                onOpenFolder = onOpenFolder,
+              )
+            }
+          }
+          mediaStoreState.selectedFolder != null -> {
+            items(
+              mediaStoreState.selectedFolderFiles,
+              key = { "ms_item_${it.type.name}_${it.id}" },
+              contentType = { "mediastore_list" },
+            ) { file ->
+              val mapped = remember(file) { file.toMediaEntryEntity() }
+              MediaListCard(
+                entry = mapped,
+                onPlay = { onPlayDeviceMediaFile(file) },
+                onToggleFavorite = { onPlayDeviceMediaFile(file) },
+                onAddToPlaylist = { onPlayDeviceMediaFile(file) },
+                onShowInfo = { onShowInfo(mapped) },
+                onDelete = { onPlayDeviceMediaFile(file) },
+              )
+            }
+          }
+          else -> {
+            items(
+              mediaStoreState.folders,
+              key = { "ms_folder_${it.bucketId}" },
+              contentType = { "mediastore_folder" },
+            ) { folder ->
+              FolderSummaryCard(
+                folder = folder.toFolderSummary(),
+                onClick = { onSelectMediaStoreFolder(folder.bucketId) },
+              )
+            }
+          }
+        }
+      } else if (showingFoldersList) {
         items(uiState.folderGroups, key = { "folder_${it.name}" }, contentType = { "folder_card" }) { folder ->
           FolderSummaryCard(
             folder = folder,
             onClick = { onFolderSelected(folder.name) },
           )
         }
+        if (mediaStoreState.folders.isNotEmpty()) {
+          if (uiState.folderGroups.isNotEmpty()) {
+            item(contentType = "mediastore_section_label") {
+              Text(
+                text = "Device MediaStore (${mediaStoreState.totalVideoCount} videos, ${mediaStoreState.totalImageCount} photos, ${mediaStoreState.totalAudioCount} audio)",
+                style = MaterialTheme.typography.labelLarge,
+                color = ElectricCyan,
+                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+              )
+            }
+          }
+          items(
+            mediaStoreState.folders,
+            key = { "ms_home_folder_${it.bucketId}" },
+            contentType = { "mediastore_folder" },
+          ) { folder ->
+            FolderSummaryCard(
+              folder = folder.toFolderSummary(),
+              onClick = {
+                showDeviceStore = true
+                onSelectMediaStoreFolder(folder.bucketId)
+              },
+            )
+          }
+        }
       } else if (uiState.filteredItems.isEmpty()) {
         item(contentType = "empty") {
           LibraryEmptyState(
             hasAnyMedia = uiState.allItems.isNotEmpty(),
-            onPickVideos = onPickVideos,
-            onOpenFolder = onOpenFolder,
+            onRefreshMediaStore = onRefreshMediaStore,
+            onBrowseMedia = onPickVideos,
             onLoadSampleStreams = onLoadSampleStreams,
           )
         }
@@ -234,6 +387,8 @@ fun LibraryScreen(
 @Composable
 private fun LibraryHeaderSection(
   uiState: LibraryUiState,
+  mediaStoreState: MediaStoreUiState,
+  showDeviceStore: Boolean,
   sortMenuOpen: Boolean,
   onSortMenuChange: (Boolean) -> Unit,
   onPickVideos: () -> Unit,
@@ -248,6 +403,10 @@ private fun LibraryHeaderSection(
   onSearchQueryChanged: (String) -> Unit,
   onToggleGridMode: () -> Unit,
   onToggleFoldersView: () -> Unit,
+  onSelectDeviceStore: () -> Unit,
+  onSelectMediaStoreFolder: (String?) -> Unit,
+  onMediaStoreFilterSelected: (MediaStoreFilter) -> Unit,
+  onRefreshMediaStore: () -> Unit,
 ) {
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     // Hero cinema banner
@@ -367,38 +526,9 @@ private fun LibraryHeaderSection(
       }
     }
 
-    // Quick Action Row (Zero-permission Pickers + Stream)
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      QuickImportButton(
-        icon = Icons.Default.VideoLibrary,
-        label = stringResource(R.string.action_pick_videos),
-        onClick = onPickVideos,
-        modifier = Modifier.weight(1f).testTag("pick_videos_btn"),
-      )
-      QuickImportButton(
-        icon = Icons.Default.FolderOpen,
-        label = stringResource(R.string.action_open_files),
-        onClick = onOpenDocuments,
-        modifier = Modifier.weight(1f).testTag("open_files_btn"),
-      )
-      QuickImportButton(
-        icon = Icons.Default.CreateNewFolder,
-        label = stringResource(R.string.action_open_folder),
-        onClick = onOpenFolder,
-        modifier = Modifier.weight(1f).testTag("open_folder_btn"),
-      )
-      QuickImportButton(
-        icon = Icons.Default.Link,
-        label = stringResource(R.string.action_add_stream),
-        onClick = onOpenStreamDialog,
-        modifier = Modifier.weight(1f).testTag("open_stream_dialog_btn"),
-      )
-    }
+    var addMenuOpen by remember { mutableStateOf(false) }
 
-    // Search + Sort + Layout toggle
+    // Search + Add + Sort + Layout toggle
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
@@ -427,6 +557,60 @@ private fun LibraryHeaderSection(
           ),
         modifier = Modifier.weight(1f).testTag("library_search_input"),
       )
+
+      Box {
+        Surface(
+          color = ElectricCyan.copy(alpha = 0.16f),
+          shape = RoundedCornerShape(12.dp),
+          modifier =
+            Modifier.size(48.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .clickable { addMenuOpen = true }
+              .testTag("library_add_menu_btn"),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = Icons.Default.Add,
+              contentDescription = "Add media or stream",
+              tint = ElectricCyan,
+            )
+          }
+        }
+        DropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }) {
+          DropdownMenuItem(
+            text = { Text("Browse Media & Photos") },
+            leadingIcon = { Icon(Icons.Default.VideoLibrary, null) },
+            onClick = {
+              addMenuOpen = false
+              onPickVideos()
+            },
+          )
+          DropdownMenuItem(
+            text = { Text("Browse Device Files") },
+            leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
+            onClick = {
+              addMenuOpen = false
+              onOpenDocuments()
+            },
+          )
+          DropdownMenuItem(
+            text = { Text("Link Storage Folder") },
+            leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) },
+            onClick = {
+              addMenuOpen = false
+              onOpenFolder()
+            },
+          )
+          DropdownMenuItem(
+            text = { Text("Open Stream URL") },
+            leadingIcon = { Icon(Icons.Default.Link, null) },
+            onClick = {
+              addMenuOpen = false
+              onOpenStreamDialog()
+            },
+          )
+        }
+      }
 
       Box {
         Surface(
@@ -504,16 +688,87 @@ private fun LibraryHeaderSection(
       }
     }
 
-    // Category filter chips + Folders toggle
+    // Category filter chips + Folders + Device MediaStore toggle
     LibraryFilterChipsRow(
       isFoldersView = uiState.isFoldersView,
+      showDeviceStore = showDeviceStore,
       selectedFilter = uiState.selectedFilter,
       onToggleFoldersView = onToggleFoldersView,
+      onSelectDeviceStore = onSelectDeviceStore,
       onFilterSelected = onFilterSelected,
     )
 
-    // Folder breadcrumb when inside a folder in Folders View, or folder chips in flat view
-    if (uiState.isFoldersView && uiState.selectedFolder != null) {
+    if (showDeviceStore) {
+      Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        MediaStoreFilter.entries.forEach { msFilter ->
+          FilterChip(
+            selected = mediaStoreState.filter == msFilter,
+            onClick = { onMediaStoreFilterSelected(msFilter) },
+            label = { Text(msFilter.label) },
+            colors =
+              FilterChipDefaults.filterChipColors(
+                selectedContainerColor = ElectricCyan.copy(alpha = 0.2f),
+                selectedLabelColor = ElectricCyan,
+              ),
+            modifier = Modifier.testTag("mediastore_filter_${msFilter.name.lowercase()}"),
+          )
+        }
+        IconButton(
+          onClick = onRefreshMediaStore,
+          modifier = Modifier.testTag("refresh_mediastore_btn"),
+        ) {
+          Icon(
+            imageVector = Icons.Default.Refresh,
+            contentDescription = "Refresh MediaStore",
+            tint = ElectricCyan,
+          )
+        }
+      }
+
+      val selectedMsFolder = mediaStoreState.selectedFolder
+      if (selectedMsFolder != null) {
+        Surface(
+          color = MaterialTheme.colorScheme.surfaceContainer,
+          shape = RoundedCornerShape(12.dp),
+          modifier =
+            Modifier.fillMaxWidth()
+              .border(1.dp, ElectricCyan.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+              .clip(RoundedCornerShape(12.dp))
+              .clickable { onSelectMediaStoreFolder(null) }
+              .testTag("mediastore_folder_back_breadcrumb"),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+              contentDescription = "Back to MediaStore folders",
+              tint = ElectricCyan,
+              modifier = Modifier.size(20.dp),
+            )
+            Text(
+              text = "Device Store  /  ${selectedMsFolder.folderName}",
+              style = MaterialTheme.typography.titleSmall,
+              color = ElectricCyan,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f),
+            )
+            Text(
+              text = "${mediaStoreState.selectedFolderFiles.size} file(s)",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+      }
+    } else if (uiState.isFoldersView && uiState.selectedFolder != null) {
       Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         shape = RoundedCornerShape(12.dp),
@@ -575,8 +830,10 @@ private fun LibraryHeaderSection(
 @Composable
 private fun LibraryFilterChipsRow(
   isFoldersView: Boolean,
+  showDeviceStore: Boolean,
   selectedFilter: LibraryFilter,
   onToggleFoldersView: () -> Unit,
+  onSelectDeviceStore: () -> Unit,
   onFilterSelected: (LibraryFilter) -> Unit,
 ) {
   Row(
@@ -584,9 +841,9 @@ private fun LibraryFilterChipsRow(
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     FilterChip(
-      selected = isFoldersView && selectedFilter == LibraryFilter.ALL,
+      selected = !showDeviceStore && isFoldersView && selectedFilter == LibraryFilter.ALL,
       onClick = {
-        if (selectedFilter != LibraryFilter.ALL) {
+        if (showDeviceStore || selectedFilter != LibraryFilter.ALL) {
           onFilterSelected(LibraryFilter.ALL)
           if (!isFoldersView) onToggleFoldersView()
         } else {
@@ -605,8 +862,26 @@ private fun LibraryFilterChipsRow(
         ),
       modifier = Modifier.testTag("folders_view_chip"),
     )
+    FilterChip(
+      selected = showDeviceStore,
+      onClick = onSelectDeviceStore,
+      leadingIcon = {
+        Icon(Icons.Default.PermMedia, contentDescription = null, modifier = Modifier.size(16.dp))
+      },
+      label = { Text("MediaStore") },
+      colors =
+        FilterChipDefaults.filterChipColors(
+          selectedContainerColor = ElectricCyan.copy(alpha = 0.2f),
+          selectedLabelColor = ElectricCyan,
+          selectedLeadingIconColor = ElectricCyan,
+        ),
+      modifier = Modifier.testTag("device_store_chip"),
+    )
     LibraryFilter.entries.forEach { filter ->
-      val selected = selectedFilter == filter && (!isFoldersView || filter != LibraryFilter.ALL)
+      val selected =
+        !showDeviceStore &&
+          selectedFilter == filter &&
+          (!isFoldersView || filter != LibraryFilter.ALL)
       FilterChip(
         selected = selected,
         onClick = {
@@ -628,48 +903,10 @@ private fun LibraryFilterChipsRow(
 }
 
 @Composable
-private fun QuickImportButton(
-  icon: ImageVector,
-  label: String,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainer,
-    shape = RoundedCornerShape(14.dp),
-    modifier =
-      modifier
-        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
-        .clip(RoundedCornerShape(14.dp))
-        .clickable(onClick = onClick),
-  ) {
-    Column(
-      modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      Icon(
-        imageVector = icon,
-        contentDescription = label,
-        tint = ElectricCyan,
-        modifier = Modifier.size(20.dp),
-      )
-      Text(
-        text = label,
-        style = MaterialTheme.typography.bodySmall,
-        fontWeight = FontWeight.Medium,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    }
-  }
-}
-
-@Composable
 private fun LibraryEmptyState(
   hasAnyMedia: Boolean,
-  onPickVideos: () -> Unit,
-  onOpenFolder: () -> Unit,
+  onRefreshMediaStore: () -> Unit,
+  onBrowseMedia: () -> Unit,
   onLoadSampleStreams: () -> Unit,
 ) {
   Card(
@@ -709,24 +946,26 @@ private fun LibraryEmptyState(
       Text(
         text =
           if (hasAnyMedia) "Try clearing your search or switching folder/category filters."
-          else stringResource(R.string.empty_library_subtitle),
+          else "No MediaStore items are currently visible. Refresh device media, add media from your gallery, or try sample streams.",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       if (!hasAnyMedia) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           Button(
-            onClick = onPickVideos,
+            onClick = onBrowseMedia,
             colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
-            modifier = Modifier.testTag("empty_pick_videos_btn"),
+            modifier = Modifier.testTag("empty_browse_media_btn"),
           ) {
-            Text("Media & Photos", fontWeight = FontWeight.Bold)
+            Text("Add Media", fontWeight = FontWeight.Bold)
           }
           OutlinedButton(
-            onClick = onOpenFolder,
-            modifier = Modifier.testTag("empty_open_folder_btn"),
+            onClick = onRefreshMediaStore,
+            modifier = Modifier.testTag("empty_refresh_mediastore_btn"),
           ) {
-            Text("Open Folder")
+            Icon(Icons.Default.Refresh, null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Refresh")
           }
         }
         OutlinedButton(
@@ -741,3 +980,70 @@ private fun LibraryEmptyState(
     }
   }
 }
+
+@Composable
+private fun MediaStoreEmptyCard(
+  errorMessage: String?,
+  onRefresh: () -> Unit,
+  onPickVideos: () -> Unit,
+  onOpenFolder: () -> Unit,
+) {
+  Card(
+    colors =
+      CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    shape = RoundedCornerShape(20.dp),
+    modifier =
+      Modifier.fillMaxWidth()
+        .padding(top = 8.dp)
+        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp)),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(22.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Box(
+        modifier =
+          Modifier.size(58.dp)
+            .clip(CircleShape)
+            .background(CobaltBlue.copy(alpha = 0.2f)),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          imageVector = Icons.Default.PermMedia,
+          contentDescription = null,
+          tint = ElectricCyan,
+          modifier = Modifier.size(28.dp),
+        )
+      }
+      Text(
+        text = errorMessage ?: "No MediaStore folders visible",
+        style = MaterialTheme.typography.titleMedium,
+      )
+      Text(
+        text =
+          "Android scoped storage limits automatic MediaStore indexing to app-visible media. Use Refresh or the + menu to add media or link a folder.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = onRefresh, modifier = Modifier.testTag("mediastore_retry_btn")) {
+          Icon(Icons.Default.Refresh, null, modifier = Modifier.size(16.dp))
+          Spacer(modifier = Modifier.width(4.dp))
+          Text("Refresh")
+        }
+        Button(
+          onClick = onPickVideos,
+          colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
+        ) {
+          Text("Add Media", fontWeight = FontWeight.Bold)
+        }
+        OutlinedButton(onClick = onOpenFolder) {
+          Text("Link Folder")
+        }
+      }
+    }
+  }
+}
+
+

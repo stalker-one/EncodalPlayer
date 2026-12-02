@@ -2,9 +2,7 @@ package com.example.ui.screens
 
 import android.app.Activity
 import android.app.PictureInPictureParams
-import android.content.Context
 import android.content.pm.ActivityInfo
-import android.media.AudioManager
 import android.os.Build
 import android.util.Rational
 import android.view.WindowManager
@@ -16,25 +14,20 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -42,13 +35,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
-import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.ClosedCaption
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
@@ -83,7 +72,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,7 +82,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -117,6 +104,7 @@ import com.example.R
 import com.example.data.local.AspectMode
 import com.example.ui.components.AudioTracksBottomSheet
 import com.example.ui.components.EqualizerBottomSheet
+import com.example.ui.components.PlayerGestureLayer
 import com.example.ui.components.QueueBottomSheet
 import com.example.ui.components.SleepTimerBottomSheet
 import com.example.ui.components.SpeedBottomSheet
@@ -126,7 +114,6 @@ import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.viewmodel.PlayerViewModel
 import com.example.util.formatDuration
-import com.example.util.formatSignedDelta
 import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -142,13 +129,6 @@ private enum class ActiveSheet {
   INFO,
 }
 
-private enum class GestureMode {
-  NONE,
-  BRIGHTNESS,
-  VOLUME,
-  SEEK,
-}
-
 @OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(
@@ -162,18 +142,10 @@ fun PlayerScreen(
   val context = LocalContext.current
   val view = LocalView.current
   val activity = context as? Activity
-  val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
 
   var activeSheet by remember { mutableStateOf(ActiveSheet.NONE) }
   var overflowMenuOpen by remember { mutableStateOf(false) }
-
-  // Gesture feedback states
-  var gestureMode by remember { mutableStateOf(GestureMode.NONE) }
-  var gestureBrightness by remember { mutableFloatStateOf(0.5f) }
-  var gestureVolumePercent by remember { mutableFloatStateOf(0.5f) }
-  var gestureSeekTargetMs by remember { mutableLongStateOf(0L) }
-  var gestureSeekDeltaMs by remember { mutableLongStateOf(0L) }
-  var doubleTapOverlayText by remember { mutableStateOf<String?>(null) }
+  var isGestureActive by remember { mutableStateOf(false) }
 
   // Slider scrubbing state
   var isScrubbing by remember { mutableStateOf(false) }
@@ -210,13 +182,6 @@ fun PlayerScreen(
     if (uiState.showControls && uiState.isPlaying && activeSheet == ActiveSheet.NONE && !isScrubbing) {
       delay(3500L)
       viewModel.setControlsVisible(false)
-    }
-  }
-
-  LaunchedEffect(doubleTapOverlayText) {
-    if (doubleTapOverlayText != null) {
-      delay(750L)
-      doubleTapOverlayText = null
     }
   }
 
@@ -293,126 +258,28 @@ fun PlayerScreen(
       }
     }
 
-    // MX Gesture Touch Layer
-    Box(
-      modifier =
-        Modifier.fillMaxSize()
-          .pointerInput(uiState.isLocked, uiState.settings) {
-            detectTapGestures(
-              onTap = {
-                if (uiState.isLocked) {
-                  viewModel.setControlsVisible(false)
-                } else {
-                  viewModel.toggleControls()
-                }
-              },
-              onDoubleTap = { offset ->
-                if (uiState.isLocked) return@detectTapGestures
-                val seekSec = uiState.settings.doubleTapSeekSeconds
-                if (offset.x < containerWidthPx * 0.42f) {
-                  viewModel.seekBy(-seekSec * 1000L)
-                  doubleTapOverlayText = "-${seekSec}s"
-                } else if (offset.x > containerWidthPx * 0.58f) {
-                  viewModel.seekBy(seekSec * 1000L)
-                  doubleTapOverlayText = "+${seekSec}s"
-                } else {
-                  viewModel.togglePlayPause()
-                }
-              },
-            )
-          }
-          .pointerInput(
-            uiState.isLocked,
-            uiState.settings.brightnessGestureEnabled,
-            uiState.settings.volumeGestureEnabled,
-            uiState.settings.seekGestureEnabled,
-            uiState.durationMs,
-          ) {
-            var activeMode = GestureMode.NONE
-            var startX = 0f
-            var initialBrightness = 0.5f
-            var initialVolume = 0
-            var maxVolume = 15
-            var initialSeekPos = 0L
-
-            detectDragGestures(
-              onDragStart = { startOffset ->
-                if (uiState.isLocked) return@detectDragGestures
-                activeMode = GestureMode.NONE
-                startX = startOffset.x
-                val lp = activity?.window?.attributes
-                val curBright = lp?.screenBrightness ?: -1f
-                initialBrightness = if (curBright < 0f) 0.5f else curBright
-                maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                initialVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                initialSeekPos = uiState.currentPositionMs
-                gestureSeekTargetMs = initialSeekPos
-                gestureSeekDeltaMs = 0L
-              },
-              onDrag = { change, dragAmount ->
-                if (uiState.isLocked) return@detectDragGestures
-                change.consume()
-                if (activeMode == GestureMode.NONE) {
-                  activeMode =
-                    if (abs(dragAmount.x) > abs(dragAmount.y) * 1.15f) {
-                      if (uiState.settings.seekGestureEnabled) GestureMode.SEEK else GestureMode.NONE
-                    } else {
-                      if (startX < containerWidthPx / 2f) {
-                        if (uiState.settings.brightnessGestureEnabled) GestureMode.BRIGHTNESS
-                        else GestureMode.NONE
-                      } else {
-                        if (uiState.settings.volumeGestureEnabled) GestureMode.VOLUME
-                        else GestureMode.NONE
-                      }
-                    }
-                  gestureMode = activeMode
-                }
-
-                when (activeMode) {
-                  GestureMode.BRIGHTNESS -> {
-                    val delta = -dragAmount.y / (containerHeightPx * 0.65f)
-                    initialBrightness = (initialBrightness + delta).coerceIn(0.02f, 1.0f)
-                    gestureBrightness = initialBrightness
-                    activity?.window?.let { win ->
-                      val attrs = win.attributes
-                      attrs.screenBrightness = initialBrightness
-                      win.attributes = attrs
-                    }
-                  }
-                  GestureMode.VOLUME -> {
-                    val deltaSteps = -dragAmount.y / (containerHeightPx * 0.65f) * maxVolume
-                    val currentRatio = (gestureVolumePercent + (-dragAmount.y / (containerHeightPx * 0.65f))).coerceIn(0f, 1f)
-                    gestureVolumePercent = currentRatio
-                    val targetVol = (currentRatio * maxVolume).toInt().coerceIn(0, maxVolume)
-                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, 0)
-                    @Suppress("UNUSED_VARIABLE")
-                    val unused = deltaSteps + initialVolume
-                  }
-                  GestureMode.SEEK -> {
-                    val msPerPx = 90f
-                    val deltaMs = (dragAmount.x * msPerPx).toLong()
-                    gestureSeekDeltaMs += deltaMs
-                    val dur = uiState.durationMs.coerceAtLeast(0L)
-                    gestureSeekTargetMs =
-                      if (dur > 0L) (initialSeekPos + gestureSeekDeltaMs).coerceIn(0L, dur)
-                      else (initialSeekPos + gestureSeekDeltaMs).coerceAtLeast(0L)
-                  }
-                  GestureMode.NONE -> {}
-                }
-              },
-              onDragEnd = {
-                if (activeMode == GestureMode.SEEK && uiState.durationMs > 0L) {
-                  viewModel.seekTo(gestureSeekTargetMs)
-                }
-                activeMode = GestureMode.NONE
-                gestureMode = GestureMode.NONE
-              },
-              onDragCancel = {
-                activeMode = GestureMode.NONE
-                gestureMode = GestureMode.NONE
-              },
-            )
-          }
+    // MX Gesture Touch Layer (Left: Brightness, Right: Volume, Horizontal: Seek)
+    PlayerGestureLayer(
+      containerWidthPx = containerWidthPx,
+      containerHeightPx = containerHeightPx,
+      isLocked = uiState.isLocked,
+      doubleTapSeekSeconds = uiState.settings.doubleTapSeekSeconds,
+      brightnessGestureEnabled = uiState.settings.brightnessGestureEnabled,
+      volumeGestureEnabled = uiState.settings.volumeGestureEnabled,
+      seekGestureEnabled = uiState.settings.seekGestureEnabled,
+      currentPositionMs = uiState.currentPositionMs,
+      durationMs = uiState.durationMs,
+      onSingleTap = {
+        if (uiState.isLocked) {
+          viewModel.setControlsVisible(false)
+        } else {
+          viewModel.toggleControls()
+        }
+      },
+      onSeekBy = { viewModel.seekBy(it) },
+      onSeekTo = { viewModel.seekTo(it) },
+      onTogglePlayPause = { viewModel.togglePlayPause() },
+      onGestureActiveChanged = { isGestureActive = it },
     )
 
     // Custom Compose Subtitle Overlay
@@ -443,87 +310,9 @@ fun PlayerScreen(
       }
     }
 
-    // Gesture HUD Pill (Brightness / Volume / Seek)
-    if (gestureMode != GestureMode.NONE) {
-      Surface(
-        color = Color.Black.copy(alpha = 0.78f),
-        shape = RoundedCornerShape(18.dp),
-        modifier =
-          Modifier.align(Alignment.Center)
-            .border(1.dp, ElectricCyan.copy(alpha = 0.5f), RoundedCornerShape(18.dp)),
-      ) {
-        when (gestureMode) {
-          GestureMode.BRIGHTNESS -> {
-            GestureHudContent(
-              icon = Icons.Default.BrightnessHigh,
-              label = "Brightness ${(gestureBrightness * 100).toInt()}%",
-              progress = gestureBrightness,
-            )
-          }
-          GestureMode.VOLUME -> {
-            GestureHudContent(
-              icon = Icons.AutoMirrored.Filled.VolumeUp,
-              label = "Volume ${(gestureVolumePercent * 100).toInt()}%",
-              progress = gestureVolumePercent,
-            )
-          }
-          GestureMode.SEEK -> {
-            Column(
-              modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-              Text(
-                text = formatDuration(gestureSeekTargetMs),
-                style = MaterialTheme.typography.headlineSmall,
-                color = ElectricCyan,
-              )
-              Text(
-                text = formatSignedDelta(gestureSeekDeltaMs),
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
-              )
-            }
-          }
-          GestureMode.NONE -> {}
-        }
-      }
-    }
-
-    // Double-Tap Burst Pill
-    AnimatedVisibility(
-      visible = doubleTapOverlayText != null,
-      enter = fadeIn(),
-      exit = fadeOut(),
-      modifier = Modifier.align(Alignment.Center),
-    ) {
-      Surface(
-        color = Color.Black.copy(alpha = 0.78f),
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.border(1.dp, ElectricCyan, RoundedCornerShape(16.dp)),
-      ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          val isForward = doubleTapOverlayText?.startsWith("+") == true
-          Icon(
-            imageVector = if (isForward) Icons.Default.FastForward else Icons.Default.FastRewind,
-            contentDescription = null,
-            tint = ElectricCyan,
-          )
-          Text(
-            text = doubleTapOverlayText ?: "",
-            style = MaterialTheme.typography.titleMedium,
-            color = Color.White,
-          )
-        }
-      }
-    }
-
     // Status Toast Pill
     AnimatedVisibility(
-      visible = uiState.statusToast != null && gestureMode == GestureMode.NONE,
+      visible = uiState.statusToast != null && !isGestureActive,
       enter = fadeIn(),
       exit = fadeOut(),
       modifier = Modifier.align(Alignment.TopCenter).padding(top = 72.dp),
@@ -1016,36 +805,6 @@ fun PlayerScreen(
       )
     }
     ActiveSheet.NONE -> {}
-  }
-}
-
-@Composable
-private fun GestureHudContent(
-  icon: ImageVector,
-  label: String,
-  progress: Float,
-) {
-  Column(
-    modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp).width(160.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    Icon(icon, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(28.dp))
-    Text(label, style = MaterialTheme.typography.titleSmall, color = Color.White)
-    Box(
-      modifier =
-        Modifier.fillMaxWidth()
-          .height(6.dp)
-          .clip(RoundedCornerShape(3.dp))
-          .background(Color.White.copy(alpha = 0.22f)),
-    ) {
-      Box(
-        modifier =
-          Modifier.fillMaxWidth(progress.coerceIn(0f, 1f))
-            .fillMaxHeight()
-            .background(ElectricCyan),
-      )
-    }
   }
 }
 
