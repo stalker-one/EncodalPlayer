@@ -85,6 +85,7 @@ private val ThumbnailScrimBrush =
 fun MediaThumbnailBox(
   entry: MediaEntryEntity,
   modifier: Modifier = Modifier,
+  showFormatBadge: Boolean = true,
 ) {
   val context = LocalContext.current
   var bitmap by remember(entry.uri) {
@@ -143,17 +144,19 @@ fun MediaThumbnailBox(
     }
 
     // Format badge top-left
-    Surface(
-      color = Color.Black.copy(alpha = 0.72f),
-      shape = RoundedCornerShape(6.dp),
-      modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
-    ) {
-      Text(
-        text = entry.formatBadge,
-        style = MaterialTheme.typography.labelSmall,
-        color = ElectricCyan,
-        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-      )
+    if (showFormatBadge) {
+      Surface(
+        color = Color.Black.copy(alpha = 0.72f),
+        shape = RoundedCornerShape(6.dp),
+        modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+      ) {
+        Text(
+          text = entry.formatBadge,
+          style = MaterialTheme.typography.labelSmall,
+          color = ElectricCyan,
+          modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+        )
+      }
     }
 
     // Duration badge bottom-right

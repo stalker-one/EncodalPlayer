@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -24,6 +25,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Refresh
@@ -53,7 +57,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -62,7 +68,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.data.local.AspectMode
+import com.example.data.local.DecoderMode
 import com.example.data.local.PlayerSettings
+import com.example.ui.theme.CobaltBlue
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MintAccent
 import com.example.ui.theme.ObsidianBg
@@ -84,6 +92,8 @@ fun SettingsScreen(
   onAutoPlayNextChange: (Boolean) -> Unit,
   onSubtitleFontSizeChange: (Float) -> Unit,
   onDarkThemeChange: (Boolean) -> Unit,
+  onDecoderModeChange: (DecoderMode) -> Unit,
+  onOpenTransfer: () -> Unit,
   onOpenFolderPicker: () -> Unit,
   onRescanFolders: () -> Unit,
   onUnlinkFolder: (String) -> Unit,
@@ -100,38 +110,141 @@ fun SettingsScreen(
     modifier = modifier.fillMaxSize(),
   ) {
     item(contentType = "profile_header") {
-      Surface(
-        color = ElectricCyan,
-        shape = RoundedCornerShape(22.dp),
-        modifier = Modifier.fillMaxWidth(),
+      Box(
+        modifier =
+          Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(listOf(CobaltBlue, ElectricCyan)))
       ) {
         Row(
           modifier = Modifier.fillMaxWidth().padding(18.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-          Surface(
-            color = ObsidianBg,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.size(58.dp),
+          Box(
+            modifier = Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.22f)),
+            contentAlignment = Alignment.Center,
           ) {
-            Box(contentAlignment = Alignment.Center) {
-              Text("EP", color = ElectricCyan, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
-            }
+            Text("EP", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
           }
-          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("Encodal User", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = ObsidianBg)
-            Text("Personal media space", style = MaterialTheme.typography.bodyMedium, color = ObsidianBg.copy(alpha = 0.82f))
-            Text("ENCODAL PLAYER • MX MEDIA ENGINE", style = MaterialTheme.typography.labelSmall, color = ObsidianBg.copy(alpha = 0.72f))
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Encodal User", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            Text("Pro Hardware Acceleration Active", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.88f))
+          }
+          Surface(
+            color = Color.White.copy(alpha = 0.22f),
+            shape = RoundedCornerShape(50),
+            modifier =
+              Modifier.clip(RoundedCornerShape(50))
+                .clickable { onDarkThemeChange(!settings.useDarkTheme) }
+                .testTag("theme_toggle_pill"),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Icon(
+                if (settings.useDarkTheme) Icons.Default.DarkMode else Icons.Default.LightMode,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(16.dp),
+              )
+              Text("Theme", color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            }
           }
         }
       }
-      Text(
-        "Playback, decoder, privacy, appearance, and device-library preferences",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 10.dp),
-      )
+    }
+
+    item(contentType = "quick_actions") {
+      Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp)),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+          horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+          QuickAction("File Share", Icons.Default.Share, MintAccent, onOpenTransfer)
+          QuickAction("Link Folder", Icons.Default.CreateNewFolder, Color(0xFFA78BFA), onOpenFolderPicker)
+          QuickAction("Rescan", Icons.Default.Sync, Color(0xFFFBBF24), onRescanFolders)
+          QuickAction("Updates", Icons.Default.CloudDownload, ElectricCyan) {
+            onUpdateGithubRepo(repoInput)
+            onCheckForUpdates()
+          }
+        }
+      }
+    }
+
+    item(contentType = "decoder_mode") {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+          "DECODER ENGINE MODE",
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          fontWeight = FontWeight.Bold,
+        )
+        Surface(
+          color = MaterialTheme.colorScheme.surfaceContainerLow,
+          shape = RoundedCornerShape(16.dp),
+          modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+        ) {
+          Row(modifier = Modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            DecoderMode.entries.forEach { mode ->
+              val selected = settings.decoderMode == mode
+              Surface(
+                color = if (selected) ElectricCyan else Color.Transparent,
+                shape = RoundedCornerShape(12.dp),
+                modifier =
+                  Modifier.weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onDecoderModeChange(mode) }
+                    .testTag("decoder_mode_${mode.name.lowercase()}"),
+              ) {
+                Box(modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                  Text(
+                    text = mode.label.replace(" (", "\n("),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) ObsidianBg else MaterialTheme.colorScheme.onSurface,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                  )
+                }
+              }
+            }
+          }
+        }
+        Text(
+          "Takes effect the next time playback starts.",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+
+    item {
+      SettingsCard(title = "Preferences") {
+        SettingsSwitchRow(
+          title = "Dark Mode Theme",
+          subtitle = "AMOLED Pitch Black & Electric Blue",
+          checked = settings.useDarkTheme,
+          onCheckedChange = onDarkThemeChange,
+        )
+        SettingsSwitchRow(
+          title = "Resume Playback",
+          subtitle = "Continue videos from last position",
+          checked = settings.resumePlayback,
+          onCheckedChange = onResumePlaybackChange,
+        )
+        SettingsSwitchRow(
+          title = "Background Audio Play",
+          subtitle = "Keep playing audio when screen turns off",
+          checked = settings.backgroundPlayEnabled,
+          onCheckedChange = onBackgroundPlayChange,
+        )
+      }
     }
 
     item {
@@ -356,24 +469,12 @@ fun SettingsScreen(
     }
 
     item {
-      SettingsCard(title = "Playback & Decoder") {
-        SettingsSwitchRow(
-          title = "Resume Playback",
-          subtitle = "Remember timestamp position for local videos & streams",
-          checked = settings.resumePlayback,
-          onCheckedChange = onResumePlaybackChange,
-        )
+      SettingsCard(title = "Playback") {
         SettingsSwitchRow(
           title = "Auto-Play Next in Queue",
           subtitle = "Automatically advance to the next video or track",
           checked = settings.autoPlayNext,
           onCheckedChange = onAutoPlayNextChange,
-        )
-        SettingsSwitchRow(
-          title = "Background Audio Playback",
-          subtitle = "Keep audio playing via MediaSession when leaving player",
-          checked = settings.backgroundPlayEnabled,
-          onCheckedChange = onBackgroundPlayChange,
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -460,7 +561,7 @@ fun SettingsScreen(
     }
 
     item {
-      SettingsCard(title = "Subtitles & Theme") {
+      SettingsCard(title = "Subtitles") {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -494,13 +595,6 @@ fun SettingsScreen(
             fontWeight = FontWeight.SemiBold,
           )
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        SettingsSwitchRow(
-          title = "Dark Cinema Theme",
-          subtitle = "Obsidian & Electric Cyan palette optimized for OLED screens",
-          checked = settings.useDarkTheme,
-          onCheckedChange = onDarkThemeChange,
-        )
       }
     }
   }
@@ -554,5 +648,22 @@ private fun SettingsSwitchRow(
       )
     }
     Switch(checked = checked, onCheckedChange = onCheckedChange)
+  }
+}
+
+@Composable
+private fun QuickAction(label: String, icon: ImageVector, tint: Color, onClick: () -> Unit) {
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+    modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 2.dp),
+  ) {
+    Box(
+      modifier = Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(tint.copy(alpha = 0.16f)),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+    }
+    Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
   }
 }

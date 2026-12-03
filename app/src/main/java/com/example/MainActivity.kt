@@ -76,11 +76,14 @@ import com.example.ui.navigation.PlayerRoute
 import com.example.ui.navigation.PlaylistsRoute
 import com.example.ui.navigation.SettingsRoute
 import com.example.ui.navigation.StreamsRoute
+import com.example.ui.navigation.TransferRoute
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.PlayerScreen
 import com.example.ui.screens.PlaylistsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StreamsScreen
+import com.example.ui.screens.TransferScreen
+import com.example.transfer.TransferViewModel
 import com.example.ui.theme.EncodalPlayerTheme
 import com.example.ui.viewmodel.LibraryViewModel
 import com.example.ui.viewmodel.MediaStoreFilter
@@ -320,6 +323,14 @@ private fun EncodalAppShell(
       ),
     )
 
+  val navigateToTab: (Any) -> Unit = { route ->
+    navController.navigate(route) {
+      popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+      launchSingleTop = true
+      restoreState = true
+    }
+  }
+
   Box(modifier = Modifier.fillMaxSize()) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
       val isExpanded = maxWidth >= 600.dp
@@ -333,7 +344,9 @@ private fun EncodalAppShell(
             tabs.forEach { tab ->
               val selected =
                 when (tab.route) {
-                  LibraryRoute -> currentDestination?.hasRoute<LibraryRoute>() == true
+                  LibraryRoute ->
+                    currentDestination?.hasRoute<LibraryRoute>() == true ||
+                      currentDestination?.hasRoute<TransferRoute>() == true
                   PlaylistsRoute -> currentDestination?.hasRoute<PlaylistsRoute>() == true
                   StreamsRoute -> currentDestination?.hasRoute<StreamsRoute>() == true
                   SettingsRoute -> currentDestination?.hasRoute<SettingsRoute>() == true
@@ -372,7 +385,9 @@ private fun EncodalAppShell(
             tabs.forEach { tab ->
               val selected =
                 when (tab.route) {
-                  LibraryRoute -> currentDestination?.hasRoute<LibraryRoute>() == true
+                  LibraryRoute ->
+                    currentDestination?.hasRoute<LibraryRoute>() == true ||
+                      currentDestination?.hasRoute<TransferRoute>() == true
                   PlaylistsRoute -> currentDestination?.hasRoute<PlaylistsRoute>() == true
                   StreamsRoute -> currentDestination?.hasRoute<StreamsRoute>() == true
                   SettingsRoute -> currentDestination?.hasRoute<SettingsRoute>() == true
@@ -463,6 +478,8 @@ private fun EncodalAppShell(
               },
               onRefreshMediaStore = { mediaStoreViewModel.refresh() },
               isExpandedWidth = isExpanded,
+              onOpenTransfer = { navController.navigate(TransferRoute) { launchSingleTop = true } },
+              onOpenSettings = { navigateToTab(SettingsRoute) },
             )
           }
 
@@ -522,11 +539,24 @@ private fun EncodalAppShell(
               onAutoPlayNextChange = { libraryViewModel.setAutoPlayNext(it) },
               onSubtitleFontSizeChange = { libraryViewModel.setSubtitleFontSize(it) },
               onDarkThemeChange = { libraryViewModel.setUseDarkTheme(it) },
+              onDecoderModeChange = { libraryViewModel.setDecoderMode(it) },
+              onOpenTransfer = { navController.navigate(TransferRoute) { launchSingleTop = true } },
               onOpenFolderPicker = { folderPickerLauncher.launch(null) },
               onRescanFolders = { libraryViewModel.rescanLinkedFolders() },
               onUnlinkFolder = { libraryViewModel.unlinkFolder(it) },
               onUpdateGithubRepo = { libraryViewModel.updateGithubRepo(it) },
               onCheckForUpdates = { libraryViewModel.checkForUpdates() },
+            )
+          }
+
+          composable<TransferRoute> {
+            val transferViewModel: TransferViewModel =
+              viewModel(
+                factory = TransferViewModel.Factory(context.applicationContext as android.app.Application)
+              )
+            TransferScreen(
+              viewModel = transferViewModel,
+              onBack = { navController.popBackStack() },
             )
           }
 
