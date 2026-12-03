@@ -88,7 +88,7 @@ class LibraryViewModel(
   init {
     viewModelScope.launch {
       // Let startup logo animation and initial Room UI render cleanly before scanning linked folders
-      delay(1200L)
+      delay(400L)
       val savedFolders = preferences.settingsFlow.first().linkedFolderUris
       if (savedFolders.isNotEmpty()) {
         repository.rescanLinkedFolders(savedFolders)
@@ -407,6 +407,10 @@ class LibraryViewModel(
 
   fun setUseDarkTheme(dark: Boolean) {
     viewModelScope.launch { preferences.setUseDarkTheme(dark) }
+  }
+
+  fun setDecoderMode(mode: com.example.data.local.DecoderMode) {
+    viewModelScope.launch { preferences.setDecoderMode(mode) }
   }
 
   fun updateGithubRepo(repo: String) {

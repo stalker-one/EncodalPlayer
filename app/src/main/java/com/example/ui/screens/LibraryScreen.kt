@@ -1,7 +1,8 @@
 package com.example.ui.screens
 
+import android.os.Environment
+import android.os.StatFs
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,21 +30,24 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PermMedia
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,8 +56,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -66,17 +68,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,19 +86,37 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.local.MediaEntryEntity
 import com.example.data.repository.DeviceMediaFile
-import com.example.ui.components.FolderSummaryCard
+import com.example.ui.components.FolderGridTile
+import com.example.ui.components.FolderListRow
+import com.example.ui.components.FolderRowUi
+import com.example.ui.components.MediaActionsSheet
 import com.example.ui.components.MediaGridCard
-import com.example.ui.components.MediaListCard
+import com.example.ui.components.ResumeLastPill
+import com.example.ui.components.SheetAction
+import com.example.ui.components.VideoListRow
+import com.example.ui.components.folderTintFor
 import com.example.ui.theme.CobaltBlue
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ObsidianBg
+import com.example.ui.viewmodel.FolderSummary
 import com.example.ui.viewmodel.LibraryFilter
 import com.example.ui.viewmodel.LibrarySort
 import com.example.ui.viewmodel.LibraryUiState
 import com.example.ui.viewmodel.MediaStoreFilter
 import com.example.ui.viewmodel.MediaStoreUiState
-import com.example.util.formatDuration
+import com.example.util.formatFileSize
+import java.util.Locale
 
+private sealed interface SheetTarget {
+  data class Library(val entry: MediaEntryEntity) : SheetTarget
+
+  data class Device(val file: DeviceMediaFile) : SheetTarget
+}
+
+/**
+ * Local tab. Level 1 shows storage folders (list or grid), level 2 shows the videos inside the
+ * chosen folder with a ⋮ actions sheet. Layout follows the supplied MX-style reference design.
+ */
 @Composable
 fun LibraryScreen(
   uiState: LibraryUiState,
@@ -125,342 +144,364 @@ fun LibraryScreen(
   onRefreshMediaStore: () -> Unit,
   isExpandedWidth: Boolean,
   modifier: Modifier = Modifier,
+  onOpenTransfer: () -> Unit = {},
+  onOpenSettings: () -> Unit = {},
 ) {
-  var sortMenuOpen by remember { mutableStateOf(false) }
-  var showDeviceStore by rememberSaveable { mutableStateOf(false) }
+  var sheetTarget by remember { mutableStateOf<SheetTarget?>(null) }
 
-  BackHandler(enabled = showDeviceStore && mediaStoreState.selectedFolderBucketId != null) {
+  val deviceFolder = mediaStoreState.selectedFolder
+  val libraryFolder = uiState.selectedFolder
+  val inFolder = deviceFolder != null || libraryFolder != null
+  val searching = uiState.searchQuery.isNotBlank()
+
+  BackHandler(enabled = inFolder) {
     onSelectMediaStoreFolder(null)
-  }
-
-  BackHandler(enabled = !showDeviceStore && uiState.isFoldersView && uiState.selectedFolder != null) {
     onFolderSelected(null)
   }
 
-  val showingFoldersList =
-    !showDeviceStore &&
-      uiState.isFoldersView &&
-      uiState.selectedFolder == null &&
-      uiState.searchQuery.isBlank() &&
-      uiState.selectedFilter == LibraryFilter.ALL &&
-      (uiState.folderGroups.isNotEmpty() || mediaStoreState.folders.isNotEmpty())
-
-  // Folder landing screen uses a two-column grid like the supplied MX-style reference.
-  val showingGridContent =
-    uiState.isGridMode &&
-      (!showDeviceStore || mediaStoreState.selectedFolder != null)
-
-  if (showingGridContent) {
-    LazyVerticalGrid(
-      columns = GridCells.Fixed(if (isExpandedWidth) 3 else 2),
-      contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-      modifier = modifier.fillMaxSize(),
-    ) {
-      item(span = { GridItemSpan(maxLineSpan) }, contentType = { "header" }) {
-        LibraryHeaderSection(
-          uiState = uiState,
-          mediaStoreState = mediaStoreState,
-          showDeviceStore = showDeviceStore,
-          sortMenuOpen = sortMenuOpen,
-          onSortMenuChange = { sortMenuOpen = it },
-          onPickVideos = onPickVideos,
-          onOpenDocuments = onOpenDocuments,
-          onOpenFolder = onOpenFolder,
-          onRescanFolders = onRescanFolders,
-          onOpenStreamDialog = onOpenStreamDialog,
-          onPlayMedia = onPlayMedia,
-          onFolderSelected = onFolderSelected,
-          onFilterSelected = {
-            showDeviceStore = false
-            onFilterSelected(it)
-          },
-          onSortSelected = onSortSelected,
-          onSearchQueryChanged = onSearchQueryChanged,
-          onToggleGridMode = onToggleGridMode,
-          onToggleFoldersView = {
-            showDeviceStore = false
-            onToggleFoldersView()
-          },
-          onSelectDeviceStore = {
-            showDeviceStore = true
-          },
-          onSelectMediaStoreFolder = onSelectMediaStoreFolder,
-          onMediaStoreFilterSelected = onMediaStoreFilterSelected,
-          onRefreshMediaStore = onRefreshMediaStore,
+  Box(modifier = modifier.fillMaxSize()) {
+    if (inFolder) {
+      FolderContents(
+        uiState = uiState,
+        mediaStoreState = mediaStoreState,
+        title = deviceFolder?.folderName ?: libraryFolder.orEmpty(),
+        isExpandedWidth = isExpandedWidth,
+        onBack = {
+          onSelectMediaStoreFolder(null)
+          onFolderSelected(null)
+        },
+        onSortSelected = onSortSelected,
+        onPlayMedia = onPlayMedia,
+        onPlayDeviceMediaFile = onPlayDeviceMediaFile,
+        onToggleFavorite = onToggleFavorite,
+        onMore = { sheetTarget = it },
+        onRefreshMediaStore = onRefreshMediaStore,
+        onPickVideos = onPickVideos,
+        onOpenFolder = onOpenFolder,
+      )
+    } else {
+      FoldersRoot(
+        uiState = uiState,
+        mediaStoreState = mediaStoreState,
+        searching = searching,
+        isExpandedWidth = isExpandedWidth,
+        onPickVideos = onPickVideos,
+        onOpenFolder = onOpenFolder,
+        onOpenStreamDialog = onOpenStreamDialog,
+        onLoadSampleStreams = onLoadSampleStreams,
+        onPlayMedia = onPlayMedia,
+        onPlayDeviceMediaFile = onPlayDeviceMediaFile,
+        onFolderSelected = {
+          onSelectMediaStoreFolder(null)
+          onFolderSelected(it)
+        },
+        onSelectMediaStoreFolder = {
+          onFolderSelected(null)
+          onSelectMediaStoreFolder(it)
+        },
+        onSearchQueryChanged = onSearchQueryChanged,
+        onToggleGridMode = onToggleGridMode,
+        onRefreshMediaStore = onRefreshMediaStore,
+        onOpenTransfer = onOpenTransfer,
+        onOpenSettings = onOpenSettings,
+        onMore = { sheetTarget = it },
+      )
+      val last = uiState.lastPlayed
+      if (last != null && !searching) {
+        ResumeLastPill(
+          onClick = { onPlayMedia(last) },
+          modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
         )
-      }
-
-      if (showingFoldersList) {
-        items(uiState.folderGroups, key = { "folder_grid_${it.name}" }, contentType = { "folder_card" }) { folder ->
-          FolderSummaryCard(folder = folder, onClick = { onFolderSelected(folder.name) })
-        }
-        if (mediaStoreState.folders.isNotEmpty()) {
-          item(span = { GridItemSpan(maxLineSpan) }, contentType = { "device_media_heading" }) {
-            Text(
-              "DEVICE MEDIA",
-              style = MaterialTheme.typography.labelLarge,
-              color = ElectricCyan,
-              modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
-            )
-          }
-          items(mediaStoreState.folders, key = { "device_folder_grid_${it.bucketId}" }, contentType = { "mediastore_folder" }) { folder ->
-            FolderSummaryCard(
-              folder = folder.toFolderSummary(),
-              onClick = { showDeviceStore = true; onSelectMediaStoreFolder(folder.bucketId) },
-            )
-          }
-        }
-      } else if (showDeviceStore && mediaStoreState.selectedFolder == null) {
-        items(mediaStoreState.folders, key = { "device_folder_grid_${it.bucketId}" }, contentType = { "mediastore_folder" }) { folder ->
-          FolderSummaryCard(
-            folder = folder.toFolderSummary(),
-            onClick = { onSelectMediaStoreFolder(folder.bucketId) },
-          )
-        }
-      } else if (showDeviceStore) {
-        val folderFiles = mediaStoreState.selectedFolderFiles
-        if (folderFiles.isEmpty()) {
-          item(span = { GridItemSpan(maxLineSpan) }, contentType = { "empty" }) {
-            MediaStoreEmptyCard(
-              errorMessage = mediaStoreState.errorMessage,
-              onRefresh = onRefreshMediaStore,
-              onPickVideos = onPickVideos,
-              onOpenFolder = onOpenFolder,
-            )
-          }
-        } else {
-          items(
-            folderFiles,
-            key = { "ms_grid_${it.type.name}_${it.id}" },
-            contentType = { "mediastore_grid" },
-          ) { file ->
-            val mapped = remember(file) { file.toMediaEntryEntity() }
-            MediaGridCard(
-              entry = mapped,
-              onPlay = { onPlayDeviceMediaFile(file) },
-              onToggleFavorite = { onPlayDeviceMediaFile(file) },
-            )
-          }
-        }
-      } else if (uiState.filteredItems.isEmpty()) {
-        item(span = { GridItemSpan(maxLineSpan) }, contentType = { "empty" }) {
-          LibraryEmptyState(
-            hasAnyMedia = uiState.allItems.isNotEmpty(),
-            onRefreshMediaStore = onRefreshMediaStore,
-            onBrowseMedia = onPickVideos,
-            onLoadSampleStreams = onLoadSampleStreams,
-          )
-        }
-      } else {
-        items(uiState.filteredItems, key = { it.id }, contentType = { "media_grid" }) { entry ->
-          MediaGridCard(
-            entry = entry,
-            onPlay = { onPlayMedia(entry) },
-            onToggleFavorite = { onToggleFavorite(entry) },
-          )
-        }
       }
     }
-  } else {
-    LazyColumn(
-      contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
-      modifier = modifier.fillMaxSize(),
-    ) {
-      item(contentType = "header") {
-        LibraryHeaderSection(
-          uiState = uiState,
-          mediaStoreState = mediaStoreState,
-          showDeviceStore = showDeviceStore,
-          sortMenuOpen = sortMenuOpen,
-          onSortMenuChange = { sortMenuOpen = it },
-          onPickVideos = onPickVideos,
-          onOpenDocuments = onOpenDocuments,
-          onOpenFolder = onOpenFolder,
-          onRescanFolders = onRescanFolders,
-          onOpenStreamDialog = onOpenStreamDialog,
-          onPlayMedia = onPlayMedia,
-          onFolderSelected = onFolderSelected,
-          onFilterSelected = {
-            showDeviceStore = false
-            onFilterSelected(it)
-          },
-          onSortSelected = onSortSelected,
-          onSearchQueryChanged = onSearchQueryChanged,
-          onToggleGridMode = onToggleGridMode,
-          onToggleFoldersView = {
-            showDeviceStore = false
-            onToggleFoldersView()
-          },
-          onSelectDeviceStore = {
-            showDeviceStore = true
-          },
-          onSelectMediaStoreFolder = onSelectMediaStoreFolder,
-          onMediaStoreFilterSelected = onMediaStoreFilterSelected,
-          onRefreshMediaStore = onRefreshMediaStore,
+  }
+
+  sheetTarget?.let { target ->
+    when (target) {
+      is SheetTarget.Library -> {
+        val entry = target.entry
+        MediaActionsSheet(
+          title = entry.title,
+          onDismiss = { sheetTarget = null },
+          actions =
+            listOf(
+              SheetAction("Play", Icons.Default.PlayArrow) { onPlayMedia(entry) },
+              SheetAction(
+                if (entry.isFavorite) "Remove from Favorites" else "Add to Favorites",
+                if (entry.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+              ) {
+                onToggleFavorite(entry)
+              },
+              SheetAction("Add to Playlist", Icons.AutoMirrored.Filled.PlaylistAdd) {
+                onAddToPlaylist(entry)
+              },
+              SheetAction("File Properties & Codec", Icons.Default.Info) { onShowInfo(entry) },
+              SheetAction("Remove from Library", Icons.Default.DeleteOutline, destructive = true) {
+                onDeleteMedia(entry)
+              },
+            ),
         )
       }
-
-      if (showDeviceStore) {
-        when {
-          mediaStoreState.isLoading -> {
-            item(contentType = "mediastore_loading") {
-              Box(
-                modifier = Modifier.fillMaxWidth().padding(32.dp),
-                contentAlignment = Alignment.Center,
-              ) {
-                CircularProgressIndicator(color = ElectricCyan)
-              }
-            }
-          }
-          mediaStoreState.errorMessage != null || mediaStoreState.folders.isEmpty() -> {
-            item(contentType = "mediastore_empty") {
-              MediaStoreEmptyCard(
-                errorMessage = mediaStoreState.errorMessage,
-                onRefresh = onRefreshMediaStore,
-                onPickVideos = onPickVideos,
-                onOpenFolder = onOpenFolder,
-              )
-            }
-          }
-          mediaStoreState.selectedFolder != null -> {
-            items(
-              mediaStoreState.selectedFolderFiles,
-              key = { "ms_item_${it.type.name}_${it.id}" },
-              contentType = { "mediastore_list" },
-            ) { file ->
-              val mapped = remember(file) { file.toMediaEntryEntity() }
-              MediaListCard(
-                entry = mapped,
-                onPlay = { onPlayDeviceMediaFile(file) },
-                onToggleFavorite = { onPlayDeviceMediaFile(file) },
-                onAddToPlaylist = { onPlayDeviceMediaFile(file) },
-                onShowInfo = { onShowInfo(mapped) },
-                onDelete = { onPlayDeviceMediaFile(file) },
-              )
-            }
-          }
-          else -> {
-            items(
-              mediaStoreState.folders,
-              key = { "ms_folder_${it.bucketId}" },
-              contentType = { "mediastore_folder" },
-            ) { folder ->
-              FolderSummaryCard(
-                folder = folder.toFolderSummary(),
-                onClick = { onSelectMediaStoreFolder(folder.bucketId) },
-              )
-            }
-          }
-        }
-      } else if (showingFoldersList) {
-        items(uiState.folderGroups, key = { "folder_${it.name}" }, contentType = { "folder_card" }) { folder ->
-          FolderSummaryCard(
-            folder = folder,
-            onClick = { onFolderSelected(folder.name) },
-          )
-        }
-        if (mediaStoreState.folders.isNotEmpty()) {
-          if (uiState.folderGroups.isNotEmpty()) {
-            item(contentType = "mediastore_section_label") {
-              Text(
-                text = "Device MediaStore (${mediaStoreState.totalVideoCount} videos, ${mediaStoreState.totalImageCount} photos, ${mediaStoreState.totalAudioCount} audio)",
-                style = MaterialTheme.typography.labelLarge,
-                color = ElectricCyan,
-                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
-              )
-            }
-          }
-          items(
-            mediaStoreState.folders,
-            key = { "ms_home_folder_${it.bucketId}" },
-            contentType = { "mediastore_folder" },
-          ) { folder ->
-            FolderSummaryCard(
-              folder = folder.toFolderSummary(),
-              onClick = {
-                showDeviceStore = true
-                onSelectMediaStoreFolder(folder.bucketId)
+      is SheetTarget.Device -> {
+        val file = target.file
+        MediaActionsSheet(
+          title = file.title.ifBlank { file.displayName },
+          onDismiss = { sheetTarget = null },
+          actions =
+            listOf(
+              SheetAction("Play", Icons.Default.PlayArrow) { onPlayDeviceMediaFile(file) },
+              SheetAction("File Properties & Codec", Icons.Default.Info) {
+                onShowInfo(file.toMediaEntryEntity())
               },
-            )
-          }
-        }
-      } else if (uiState.filteredItems.isEmpty()) {
-        item(contentType = "empty") {
-          LibraryEmptyState(
-            hasAnyMedia = uiState.allItems.isNotEmpty(),
-            onRefreshMediaStore = onRefreshMediaStore,
-            onBrowseMedia = onPickVideos,
-            onLoadSampleStreams = onLoadSampleStreams,
-          )
-        }
-      } else {
-        items(uiState.filteredItems, key = { it.id }, contentType = { "media_list" }) { entry ->
-          MediaListCard(
-            entry = entry,
-            onPlay = { onPlayMedia(entry) },
-            onToggleFavorite = { onToggleFavorite(entry) },
-            onAddToPlaylist = { onAddToPlaylist(entry) },
-            onShowInfo = { onShowInfo(entry) },
-            onDelete = { onDeleteMedia(entry) },
-          )
-        }
+            ),
+        )
       }
     }
   }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Level 1: folders
+// ---------------------------------------------------------------------------------------------
+
 @Composable
-private fun LibraryHeaderSection(
+private fun FoldersRoot(
   uiState: LibraryUiState,
   mediaStoreState: MediaStoreUiState,
-  showDeviceStore: Boolean,
-  sortMenuOpen: Boolean,
-  onSortMenuChange: (Boolean) -> Unit,
+  searching: Boolean,
+  isExpandedWidth: Boolean,
   onPickVideos: () -> Unit,
-  onOpenDocuments: () -> Unit,
   onOpenFolder: () -> Unit,
-  onRescanFolders: () -> Unit,
   onOpenStreamDialog: () -> Unit,
+  onLoadSampleStreams: () -> Unit,
   onPlayMedia: (MediaEntryEntity) -> Unit,
-  onFolderSelected: (String?) -> Unit,
-  onFilterSelected: (LibraryFilter) -> Unit,
-  onSortSelected: (LibrarySort) -> Unit,
+  onPlayDeviceMediaFile: (DeviceMediaFile) -> Unit,
+  onFolderSelected: (String) -> Unit,
+  onSelectMediaStoreFolder: (String) -> Unit,
   onSearchQueryChanged: (String) -> Unit,
   onToggleGridMode: () -> Unit,
-  onToggleFoldersView: () -> Unit,
-  onSelectDeviceStore: () -> Unit,
-  onSelectMediaStoreFolder: (String?) -> Unit,
-  onMediaStoreFilterSelected: (MediaStoreFilter) -> Unit,
   onRefreshMediaStore: () -> Unit,
+  onOpenTransfer: () -> Unit,
+  onOpenSettings: () -> Unit,
+  onMore: (SheetTarget) -> Unit,
 ) {
-  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    // Compact Encodal brand header and resume card, inspired by the supplied MX-style prototype.
+  val focusRequester = remember { FocusRequester() }
+  val freeStorage = remember { freeInternalStorageLabel() }
+
+  val folderRows =
+    remember(uiState.folderGroups, mediaStoreState.folders) {
+      buildList {
+        mediaStoreState.folders.forEach { folder ->
+          add(
+            folderRowOf(
+              key = "device_${folder.bucketId}",
+              summary = folder.toFolderSummary(),
+              subtitle = folder.relativePath.trim('/').let { if (it.isEmpty()) "Internal storage" else "/$it" },
+              onClick = { onSelectMediaStoreFolder(folder.bucketId) },
+            )
+          )
+        }
+        val deviceNames = mediaStoreState.folders.map { it.folderName.lowercase() }.toSet()
+        uiState.folderGroups
+          .filter { it.name.lowercase() !in deviceNames }
+          .forEach { group ->
+            add(
+              folderRowOf(
+                key = "library_${group.name}",
+                summary = group,
+                subtitle = "Linked library",
+                onClick = { onFolderSelected(group.name) },
+              )
+            )
+          }
+      }
+    }
+
+  val header: @Composable () -> Unit = {
+    FoldersHeader(
+      query = uiState.searchQuery,
+      isGridMode = uiState.isGridMode && !searching,
+      showGridToggle = !searching,
+      focusRequester = focusRequester,
+      folderCount = folderRows.size,
+      freeStorage = freeStorage,
+      searching = searching,
+      isImporting = uiState.isImporting,
+      onSearchQueryChanged = onSearchQueryChanged,
+      onToggleGridMode = onToggleGridMode,
+      onOpenSettings = onOpenSettings,
+      onOpenTransfer = onOpenTransfer,
+      onPickVideos = onPickVideos,
+      onOpenFolder = onOpenFolder,
+      onOpenStreamDialog = onOpenStreamDialog,
+    )
+  }
+
+  val deviceHits =
+    remember(mediaStoreState.folders, searching) {
+      if (searching) mediaStoreState.folders.flatMap { it.allFiles }.distinctBy { it.contentUri } else emptyList()
+    }
+  val libraryHits = if (searching) uiState.filteredItems else emptyList()
+  val bottomSpace = 88.dp // keeps the last row clear of the floating Resume Last button
+
+  if (searching) {
+    LazyColumn(
+      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomSpace),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+      modifier = Modifier.fillMaxSize(),
+    ) {
+      item(contentType = "header") { header() }
+      if (deviceHits.isEmpty() && libraryHits.isEmpty()) {
+        item(contentType = "empty") {
+          LibraryEmptyState(
+            hasAnyMedia = true,
+            onRefreshMediaStore = onRefreshMediaStore,
+            onBrowseMedia = onPickVideos,
+            onLoadSampleStreams = onLoadSampleStreams,
+          )
+        }
+      }
+      items(deviceHits, key = { "hit_dev_${it.type.name}_${it.id}" }, contentType = { "row" }) { file ->
+        val entry = remember(file) { file.toMediaEntryEntity() }
+        VideoListRow(
+          entry = entry,
+          onPlay = { onPlayDeviceMediaFile(file) },
+          onMore = { onMore(SheetTarget.Device(file)) },
+        )
+      }
+      items(libraryHits, key = { "hit_lib_${it.id}" }, contentType = { "row" }) { entry ->
+        VideoListRow(
+          entry = entry,
+          onPlay = { onPlayMedia(entry) },
+          onMore = { onMore(SheetTarget.Library(entry)) },
+        )
+      }
+    }
+    return
+  }
+
+  val emptyContent: @Composable () -> Unit = {
+    when {
+      mediaStoreState.isLoading && folderRows.isEmpty() ->
+        Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+          CircularProgressIndicator(color = ElectricCyan)
+        }
+      folderRows.isEmpty() && mediaStoreState.errorMessage != null ->
+        MediaStoreEmptyCard(
+          errorMessage = mediaStoreState.errorMessage,
+          onRefresh = onRefreshMediaStore,
+          onPickVideos = onPickVideos,
+          onOpenFolder = onOpenFolder,
+        )
+      folderRows.isEmpty() ->
+        LibraryEmptyState(
+          hasAnyMedia = false,
+          onRefreshMediaStore = onRefreshMediaStore,
+          onBrowseMedia = onPickVideos,
+          onLoadSampleStreams = onLoadSampleStreams,
+        )
+      else -> Unit
+    }
+  }
+
+  if (uiState.isGridMode) {
+    LazyVerticalGrid(
+      columns = GridCells.Fixed(if (isExpandedWidth) 3 else 2),
+      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomSpace),
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+      modifier = Modifier.fillMaxSize(),
+    ) {
+      item(span = { GridItemSpan(maxLineSpan) }, contentType = "header") { header() }
+      if (folderRows.isEmpty()) {
+        item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") { emptyContent() }
+      }
+      items(folderRows, key = { it.key }, contentType = { "folder_tile" }) { FolderGridTile(it) }
+    }
+  } else {
+    LazyColumn(
+      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomSpace),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+      modifier = Modifier.fillMaxSize(),
+    ) {
+      item(contentType = "header") { header() }
+      if (folderRows.isEmpty()) {
+        item(contentType = "empty") { emptyContent() }
+      }
+      items(folderRows, key = { it.key }, contentType = { "folder_row" }) { FolderListRow(it) }
+    }
+  }
+}
+
+private fun folderRowOf(
+  key: String,
+  summary: FolderSummary,
+  subtitle: String,
+  onClick: () -> Unit,
+): FolderRowUi {
+  val countLabel =
+    when {
+      summary.videoCount > 0 -> "${summary.videoCount} video${if (summary.videoCount == 1) "" else "s"}"
+      summary.audioCount > 0 -> "${summary.audioCount} audio"
+      summary.imageCount > 0 -> "${summary.imageCount} photo${if (summary.imageCount == 1) "" else "s"}"
+      else -> "${summary.fileCount} item${if (summary.fileCount == 1) "" else "s"}"
+    }
+  return FolderRowUi(
+    key = key,
+    name = summary.name,
+    subtitle = subtitle,
+    countLabel = countLabel,
+    sizeLabel = formatFileSize(summary.totalSizeBytes),
+    tint = folderTintFor(summary.name),
+    onClick = onClick,
+  )
+}
+
+private fun freeInternalStorageLabel(): String =
+  runCatching {
+      val bytes = StatFs(Environment.getDataDirectory().path).availableBytes
+      String.format(Locale.US, "%.1f GB Free", bytes / (1024.0 * 1024.0 * 1024.0))
+    }
+    .getOrDefault("")
+
+@Composable
+private fun FoldersHeader(
+  query: String,
+  isGridMode: Boolean,
+  showGridToggle: Boolean,
+  focusRequester: FocusRequester,
+  folderCount: Int,
+  freeStorage: String,
+  searching: Boolean,
+  isImporting: Boolean,
+  onSearchQueryChanged: (String) -> Unit,
+  onToggleGridMode: () -> Unit,
+  onOpenSettings: () -> Unit,
+  onOpenTransfer: () -> Unit,
+  onPickVideos: () -> Unit,
+  onOpenFolder: () -> Unit,
+  onOpenStreamDialog: () -> Unit,
+) {
+  Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
     Row(
-      modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+      modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
       Box(
-        modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
-          .background(Brush.linearGradient(listOf(CobaltBlue, ElectricCyan))),
+        modifier =
+          Modifier.size(42.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(Brush.linearGradient(listOf(CobaltBlue, ElectricCyan))),
         contentAlignment = Alignment.Center,
       ) {
-        Icon(
-          imageVector = Icons.Default.PlayArrow,
-          contentDescription = null,
-          tint = Color.White,
-          modifier = Modifier.size(25.dp),
-        )
+        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(25.dp))
       }
       Column(modifier = Modifier.weight(1f)) {
         Text(
           text = "Encodal Player",
           style = MaterialTheme.typography.titleLarge,
           fontWeight = FontWeight.ExtraBold,
-          color = MaterialTheme.colorScheme.onBackground,
         )
         Text(
           text = "PRO MEDIA ENGINE",
@@ -469,395 +510,257 @@ private fun LibraryHeaderSection(
           letterSpacing = 1.2.sp,
         )
       }
-      if (uiState.isImporting) {
-        CircularProgressIndicator(
-          color = ElectricCyan,
-          modifier = Modifier.size(23.dp),
-          strokeWidth = 2.5.dp,
+      if (isImporting) {
+        CircularProgressIndicator(color = ElectricCyan, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+      }
+      HeaderIconButton(Icons.Default.Search, "Search", ElectricCyan) {
+        runCatching { focusRequester.requestFocus() }
+      }
+      if (showGridToggle) {
+        HeaderIconButton(
+          icon = if (isGridMode) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
+          description = "Toggle list or grid view",
+          tint = ElectricCyan,
+          testTag = "view_mode_toggle_btn",
+          onClick = onToggleGridMode,
         )
       }
+      HeaderIconButton(Icons.Default.Settings, "Settings", ElectricCyan, onClick = onOpenSettings)
     }
 
-    val lastPlayed = uiState.lastPlayed
-    if (lastPlayed != null) {
-      Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth()
-          .border(1.dp, ElectricCyan.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
-          .clip(RoundedCornerShape(16.dp))
-          .clickable { onPlayMedia(lastPlayed) }
-          .testTag("resume_last_card"),
-      ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          Box(
-            modifier = Modifier.size(36.dp).clip(CircleShape).background(ElectricCyan),
-            contentAlignment = Alignment.Center,
-          ) {
-            Icon(Icons.Default.PlayArrow, contentDescription = "Resume last video", tint = Color.White)
-          }
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              "CONTINUE WATCHING",
-              style = MaterialTheme.typography.labelSmall,
-              color = ElectricCyan,
-              fontWeight = FontWeight.Bold,
-            )
-            Text(
-              lastPlayed.title,
-              style = MaterialTheme.typography.titleSmall,
-              color = MaterialTheme.colorScheme.onSurface,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-          if (lastPlayed.lastPositionMs > 0L) {
-            Text(
-              formatDuration(lastPlayed.lastPositionMs),
-              style = MaterialTheme.typography.labelMedium,
-              color = ElectricCyan,
-            )
-          }
+    OutlinedTextField(
+      value = query,
+      onValueChange = onSearchQueryChanged,
+      placeholder = { Text("Search device folders or videos...") },
+      leadingIcon = { Icon(Icons.Default.Search, null) },
+      trailingIcon = {
+        if (query.isNotEmpty()) {
+          IconButton(onClick = { onSearchQueryChanged("") }) { Icon(Icons.Default.Close, "Clear search") }
         }
-      }
-    }
+      },
+      singleLine = true,
+      shape = RoundedCornerShape(14.dp),
+      colors =
+        OutlinedTextFieldDefaults.colors(
+          focusedBorderColor = ElectricCyan,
+          unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+          focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+          unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+      modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).testTag("library_search_input"),
+    )
 
-    // Horizontal utility shortcuts mirror the reference while retaining real Android actions.
     Row(
       modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
-      verticalAlignment = Alignment.CenterVertically,
     ) {
-      FilterChip(
-        selected = showDeviceStore,
-        onClick = onSelectDeviceStore,
-        label = { Text("Device media") },
-        leadingIcon = { Icon(Icons.Default.PermMedia, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        colors = FilterChipDefaults.filterChipColors(
-          selectedContainerColor = ElectricCyan.copy(alpha = 0.18f),
-          selectedLabelColor = ElectricCyan,
-          selectedLeadingIconColor = ElectricCyan,
-        ),
-      )
-      FilterChip(
-        selected = false,
-        onClick = onOpenFolder,
-        label = { Text("Link folder") },
-        leadingIcon = { Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp)) },
-      )
-      FilterChip(
-        selected = false,
-        onClick = onOpenStreamDialog,
-        label = { Text("Stream URL") },
-        leadingIcon = { Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(16.dp)) },
-      )
-      FilterChip(
-        selected = false,
-        onClick = onRefreshMediaStore,
-        label = { Text("Refresh media") },
-        leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp)) },
-      )
+      ActionChip("File Transfer", Icons.Default.Share, Color(0xFF34D399), onOpenTransfer)
+      ActionChip("Add Media", Icons.Default.PermMedia, ElectricCyan, onPickVideos)
+      ActionChip("Link Folder", Icons.Default.CreateNewFolder, Color(0xFFA78BFA), onOpenFolder)
+      ActionChip("Stream URL", Icons.Default.Link, Color(0xFFFBBF24), onOpenStreamDialog)
     }
 
-    var addMenuOpen by remember { mutableStateOf(false) }
-
-    // Search + Add + Sort + Layout toggle
     Row(
-      modifier = Modifier.fillMaxWidth(),
+      modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      OutlinedTextField(
-        value = uiState.searchQuery,
-        onValueChange = onSearchQueryChanged,
-        placeholder = { Text("Search videos, folders, streams...") },
-        leadingIcon = { Icon(Icons.Default.Search, null) },
-        trailingIcon = {
-          if (uiState.searchQuery.isNotEmpty()) {
-            IconButton(onClick = { onSearchQueryChanged("") }) {
-              Icon(Icons.Default.Close, "Clear search")
-            }
-          }
-        },
-        singleLine = true,
-        shape = RoundedCornerShape(14.dp),
-        colors =
-          OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = ElectricCyan,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-          ),
-        modifier = Modifier.weight(1f).testTag("library_search_input"),
+      Text(
+        text = if (searching) "SEARCH RESULTS" else "INTERNAL STORAGE ($folderCount FOLDERS)",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.6.sp,
       )
-
-      Box {
-        Surface(
-          color = ElectricCyan.copy(alpha = 0.16f),
-          shape = RoundedCornerShape(12.dp),
-          modifier =
-            Modifier.size(48.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .clickable { addMenuOpen = true }
-              .testTag("library_add_menu_btn"),
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            Icon(
-              imageVector = Icons.Default.Add,
-              contentDescription = "Add media or stream",
-              tint = ElectricCyan,
-            )
-          }
-        }
-        DropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }) {
-          DropdownMenuItem(
-            text = { Text("Browse Media & Photos") },
-            leadingIcon = { Icon(Icons.Default.VideoLibrary, null) },
-            onClick = {
-              addMenuOpen = false
-              onPickVideos()
-            },
-          )
-          DropdownMenuItem(
-            text = { Text("Browse Device Files") },
-            leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
-            onClick = {
-              addMenuOpen = false
-              onOpenDocuments()
-            },
-          )
-          DropdownMenuItem(
-            text = { Text("Link Storage Folder") },
-            leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) },
-            onClick = {
-              addMenuOpen = false
-              onOpenFolder()
-            },
-          )
-          DropdownMenuItem(
-            text = { Text("Open Stream URL") },
-            leadingIcon = { Icon(Icons.Default.Link, null) },
-            onClick = {
-              addMenuOpen = false
-              onOpenStreamDialog()
-            },
-          )
-        }
-      }
-
-      Box {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainer,
-          shape = RoundedCornerShape(12.dp),
-          modifier =
-            Modifier.size(48.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .clickable { onSortMenuChange(true) }
-              .testTag("sort_menu_btn"),
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort media")
-          }
-        }
-        DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { onSortMenuChange(false) }) {
-          LibrarySort.entries.forEach { sort ->
-            DropdownMenuItem(
-              text = {
-                Text(
-                  text = sort.label,
-                  fontWeight =
-                    if (uiState.sortOrder == sort) FontWeight.Bold else FontWeight.Normal,
-                  color =
-                    if (uiState.sortOrder == sort) ElectricCyan
-                    else MaterialTheme.colorScheme.onSurface,
-                )
-              },
-              onClick = {
-                onSortSelected(sort)
-                onSortMenuChange(false)
-              },
-            )
-          }
-        }
-      }
-
-      if (uiState.settings.linkedFolderUris.isNotEmpty()) {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainer,
-          shape = RoundedCornerShape(12.dp),
-          modifier =
-            Modifier.size(48.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .clickable(onClick = onRescanFolders)
-              .testTag("rescan_folders_btn"),
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            Icon(
-              imageVector = Icons.Default.Sync,
-              contentDescription = "Rescan linked folders",
-              tint = ElectricCyan,
-            )
-          }
-        }
-      }
-
-      Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(12.dp),
-        modifier =
-          Modifier.size(48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onToggleGridMode)
-            .testTag("view_mode_toggle_btn"),
-      ) {
-        Box(contentAlignment = Alignment.Center) {
-          Icon(
-            imageVector =
-              if (uiState.isGridMode) Icons.AutoMirrored.Filled.ViewList
-              else Icons.Default.GridView,
-            contentDescription = "Toggle list or grid view",
-          )
-        }
+      if (!searching && freeStorage.isNotEmpty()) {
+        Text(
+          text = freeStorage,
+          style = MaterialTheme.typography.labelMedium,
+          color = ElectricCyan,
+          fontWeight = FontWeight.Bold,
+        )
       }
     }
+  }
+}
 
-    // Category filter chips + Folders + Device MediaStore toggle
-    LibraryFilterChipsRow(
-      isFoldersView = uiState.isFoldersView,
-      showDeviceStore = showDeviceStore,
-      selectedFilter = uiState.selectedFilter,
-      onToggleFoldersView = onToggleFoldersView,
-      onSelectDeviceStore = onSelectDeviceStore,
-      onFilterSelected = onFilterSelected,
+@Composable
+private fun HeaderIconButton(
+  icon: ImageVector,
+  description: String,
+  tint: Color,
+  testTag: String? = null,
+  onClick: () -> Unit,
+) {
+  Surface(
+    color = MaterialTheme.colorScheme.surfaceContainer,
+    shape = CircleShape,
+    modifier =
+      Modifier.size(38.dp)
+        .clip(CircleShape)
+        .clickable(onClick = onClick)
+        .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
+  ) {
+    Box(contentAlignment = Alignment.Center) {
+      Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(19.dp))
+    }
+  }
+}
+
+@Composable
+private fun ActionChip(label: String, icon: ImageVector, tint: Color, onClick: () -> Unit) {
+  Surface(
+    color = MaterialTheme.colorScheme.surfaceContainerLow,
+    shape = RoundedCornerShape(12.dp),
+    modifier =
+      Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+        .clip(RoundedCornerShape(12.dp))
+        .clickable(onClick = onClick),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+      Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+      Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Level 2: folder contents
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun FolderContents(
+  uiState: LibraryUiState,
+  mediaStoreState: MediaStoreUiState,
+  title: String,
+  isExpandedWidth: Boolean,
+  onBack: () -> Unit,
+  onSortSelected: (LibrarySort) -> Unit,
+  onPlayMedia: (MediaEntryEntity) -> Unit,
+  onPlayDeviceMediaFile: (DeviceMediaFile) -> Unit,
+  onToggleFavorite: (MediaEntryEntity) -> Unit,
+  onMore: (SheetTarget) -> Unit,
+  onRefreshMediaStore: () -> Unit,
+  onPickVideos: () -> Unit,
+  onOpenFolder: () -> Unit,
+) {
+  val isDevice = mediaStoreState.selectedFolder != null
+  val sort = uiState.sortOrder
+
+  val deviceFiles =
+    remember(mediaStoreState.selectedFolderFiles, sort) {
+      val files = mediaStoreState.selectedFolderFiles
+      when (sort) {
+        LibrarySort.RECENT -> files.sortedByDescending { it.dateAddedSeconds }
+        LibrarySort.NAME -> files.sortedBy { it.title.lowercase() }
+        LibrarySort.DURATION -> files.sortedByDescending { it.durationMs }
+        LibrarySort.SIZE -> files.sortedByDescending { it.sizeBytes }
+      }
+    }
+  val libraryItems = uiState.filteredItems
+
+  val count = if (isDevice) deviceFiles.size else libraryItems.size
+  val totalBytes =
+    if (isDevice) deviceFiles.sumOf { it.sizeBytes.coerceAtLeast(0L) }
+    else libraryItems.sumOf { it.fileSizeBytes.coerceAtLeast(0L) }
+  val allVideos =
+    if (isDevice) deviceFiles.all { it.type == com.example.data.repository.MediaStoreItemType.VIDEO }
+    else libraryItems.all { !it.isAudioOnly && !it.isImage }
+  val noun = if (allVideos) (if (count == 1) "Video" else "Videos") else (if (count == 1) "Item" else "Items")
+  val subtitle =
+    listOf("$count $noun", formatFileSize(totalBytes)).filter { it.isNotEmpty() }.joinToString(" • ")
+
+  Column(modifier = Modifier.fillMaxSize()) {
+    FolderTopBar(
+      title = title,
+      subtitle = subtitle,
+      sort = sort,
+      onBack = onBack,
+      onSortSelected = onSortSelected,
     )
 
-    if (showDeviceStore) {
-      Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        MediaStoreFilter.entries.forEach { msFilter ->
-          FilterChip(
-            selected = mediaStoreState.filter == msFilter,
-            onClick = { onMediaStoreFilterSelected(msFilter) },
-            label = { Text(msFilter.label) },
-            colors =
-              FilterChipDefaults.filterChipColors(
-                selectedContainerColor = ElectricCyan.copy(alpha = 0.2f),
-                selectedLabelColor = ElectricCyan,
-              ),
-            modifier = Modifier.testTag("mediastore_filter_${msFilter.name.lowercase()}"),
-          )
-        }
-        IconButton(
-          onClick = onRefreshMediaStore,
-          modifier = Modifier.testTag("refresh_mediastore_btn"),
+    val bottomPadding = 24.dp
+    when {
+      count == 0 -> {
+        LazyColumn(
+          contentPadding = PaddingValues(16.dp),
+          modifier = Modifier.fillMaxSize(),
         ) {
-          Icon(
-            imageVector = Icons.Default.Refresh,
-            contentDescription = "Refresh MediaStore",
-            tint = ElectricCyan,
-          )
-        }
-      }
-
-      val selectedMsFolder = mediaStoreState.selectedFolder
-      if (selectedMsFolder != null) {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainer,
-          shape = RoundedCornerShape(12.dp),
-          modifier =
-            Modifier.fillMaxWidth()
-              .border(1.dp, ElectricCyan.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-              .clip(RoundedCornerShape(12.dp))
-              .clickable { onSelectMediaStoreFolder(null) }
-              .testTag("mediastore_folder_back_breadcrumb"),
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            Icon(
-              imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-              contentDescription = "Back to MediaStore folders",
-              tint = ElectricCyan,
-              modifier = Modifier.size(20.dp),
-            )
-            Text(
-              text = "Device Store  /  ${selectedMsFolder.folderName}",
-              style = MaterialTheme.typography.titleSmall,
-              color = ElectricCyan,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.weight(1f),
-            )
-            Text(
-              text = "${mediaStoreState.selectedFolderFiles.size} file(s)",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+          item {
+            if (isDevice) {
+              MediaStoreEmptyCard(
+                errorMessage = mediaStoreState.errorMessage,
+                onRefresh = onRefreshMediaStore,
+                onPickVideos = onPickVideos,
+                onOpenFolder = onOpenFolder,
+              )
+            } else {
+              LibraryEmptyState(
+                hasAnyMedia = uiState.allItems.isNotEmpty(),
+                onRefreshMediaStore = onRefreshMediaStore,
+                onBrowseMedia = onPickVideos,
+                onLoadSampleStreams = {},
+              )
+            }
           }
         }
       }
-    } else if (uiState.isFoldersView && uiState.selectedFolder != null) {
-      Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(12.dp),
-        modifier =
-          Modifier.fillMaxWidth()
-            .border(1.dp, ElectricCyan.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-            .clip(RoundedCornerShape(12.dp))
-            .clickable { onFolderSelected(null) }
-            .testTag("folder_back_breadcrumb"),
-      ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+      uiState.isGridMode -> {
+        LazyVerticalGrid(
+          columns = GridCells.Fixed(if (isExpandedWidth) 3 else 2),
+          contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomPadding),
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+          modifier = Modifier.fillMaxSize(),
         ) {
-          Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = "Back to all folders",
-            tint = ElectricCyan,
-            modifier = Modifier.size(20.dp),
-          )
-          Text(
-            text = "All Folders  /  ${uiState.selectedFolder}",
-            style = MaterialTheme.typography.titleSmall,
-            color = ElectricCyan,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-          )
-          Text(
-            text = "${uiState.filteredItems.size} file(s)",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
+          if (isDevice) {
+            items(deviceFiles, key = { "grid_dev_${it.type.name}_${it.id}" }, contentType = { "media_grid" }) { file ->
+              val entry = remember(file) { file.toMediaEntryEntity() }
+              MediaGridCard(
+                entry = entry,
+                onPlay = { onPlayDeviceMediaFile(file) },
+                onToggleFavorite = { onMore(SheetTarget.Device(file)) },
+              )
+            }
+          } else {
+            items(libraryItems, key = { "grid_lib_${it.id}" }, contentType = { "media_grid" }) { entry ->
+              MediaGridCard(
+                entry = entry,
+                onPlay = { onPlayMedia(entry) },
+                onToggleFavorite = { onToggleFavorite(entry) },
+              )
+            }
+          }
         }
       }
-    } else if (!uiState.isFoldersView && uiState.folders.size > 1) {
-      Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        FilterChip(
-          selected = uiState.selectedFolder == null,
-          onClick = { onFolderSelected(null) },
-          label = { Text("All Folders") },
-        )
-        uiState.folders.forEach { folder ->
-          FilterChip(
-            selected = uiState.selectedFolder == folder,
-            onClick = { onFolderSelected(if (uiState.selectedFolder == folder) null else folder) },
-            label = { Text(folder) },
-          )
+      else -> {
+        LazyColumn(
+          contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomPadding),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+          modifier = Modifier.fillMaxSize(),
+        ) {
+          if (isDevice) {
+            items(deviceFiles, key = { "row_dev_${it.type.name}_${it.id}" }, contentType = { "media_row" }) { file ->
+              val entry = remember(file) { file.toMediaEntryEntity() }
+              VideoListRow(
+                entry = entry,
+                onPlay = { onPlayDeviceMediaFile(file) },
+                onMore = { onMore(SheetTarget.Device(file)) },
+              )
+            }
+          } else {
+            items(libraryItems, key = { "row_lib_${it.id}" }, contentType = { "media_row" }) { entry ->
+              VideoListRow(
+                entry = entry,
+                onPlay = { onPlayMedia(entry) },
+                onMore = { onMore(SheetTarget.Library(entry)) },
+              )
+            }
+          }
         }
       }
     }
@@ -865,76 +768,65 @@ private fun LibraryHeaderSection(
 }
 
 @Composable
-private fun LibraryFilterChipsRow(
-  isFoldersView: Boolean,
-  showDeviceStore: Boolean,
-  selectedFilter: LibraryFilter,
-  onToggleFoldersView: () -> Unit,
-  onSelectDeviceStore: () -> Unit,
-  onFilterSelected: (LibraryFilter) -> Unit,
+private fun FolderTopBar(
+  title: String,
+  subtitle: String,
+  sort: LibrarySort,
+  onBack: () -> Unit,
+  onSortSelected: (LibrarySort) -> Unit,
 ) {
+  var sortMenuOpen by remember { mutableStateOf(false) }
   Row(
-    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    FilterChip(
-      selected = !showDeviceStore && isFoldersView && selectedFilter == LibraryFilter.ALL,
-      onClick = {
-        if (showDeviceStore || selectedFilter != LibraryFilter.ALL) {
-          onFilterSelected(LibraryFilter.ALL)
-          if (!isFoldersView) onToggleFoldersView()
-        } else {
-          onToggleFoldersView()
-        }
-      },
-      leadingIcon = {
-        Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(16.dp))
-      },
-      label = { Text("Folders") },
-      colors =
-        FilterChipDefaults.filterChipColors(
-          selectedContainerColor = ElectricCyan.copy(alpha = 0.2f),
-          selectedLabelColor = ElectricCyan,
-          selectedLeadingIconColor = ElectricCyan,
-        ),
-      modifier = Modifier.testTag("folders_view_chip"),
+    HeaderIconButton(
+      icon = Icons.AutoMirrored.Filled.ArrowBack,
+      description = "Back to all folders",
+      tint = MaterialTheme.colorScheme.onSurface,
+      testTag = "folder_back_breadcrumb",
+      onClick = onBack,
     )
-    FilterChip(
-      selected = showDeviceStore,
-      onClick = onSelectDeviceStore,
-      leadingIcon = {
-        Icon(Icons.Default.PermMedia, contentDescription = null, modifier = Modifier.size(16.dp))
-      },
-      label = { Text("MediaStore") },
-      colors =
-        FilterChipDefaults.filterChipColors(
-          selectedContainerColor = ElectricCyan.copy(alpha = 0.2f),
-          selectedLabelColor = ElectricCyan,
-          selectedLeadingIconColor = ElectricCyan,
-        ),
-      modifier = Modifier.testTag("device_store_chip"),
-    )
-    LibraryFilter.entries.forEach { filter ->
-      val selected =
-        !showDeviceStore &&
-          selectedFilter == filter &&
-          (!isFoldersView || filter != LibraryFilter.ALL)
-      FilterChip(
-        selected = selected,
-        onClick = {
-          if (filter == LibraryFilter.ALL && isFoldersView) {
-            onToggleFoldersView()
-          }
-          onFilterSelected(filter)
-        },
-        label = { Text(filter.label) },
-        colors =
-          FilterChipDefaults.filterChipColors(
-            selectedContainerColor = ElectricCyan.copy(alpha = 0.2f),
-            selectedLabelColor = ElectricCyan,
-          ),
-        modifier = Modifier.testTag("filter_chip_${filter.name.lowercase()}"),
+    Column(modifier = Modifier.weight(1f)) {
+      Text(
+        text = title,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
+      Text(
+        text = subtitle,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    Box {
+      HeaderIconButton(
+        icon = Icons.AutoMirrored.Filled.Sort,
+        description = "Sort media",
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        testTag = "sort_menu_btn",
+        onClick = { sortMenuOpen = true },
+      )
+      DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+        LibrarySort.entries.forEach { option ->
+          DropdownMenuItem(
+            text = {
+              Text(
+                text = option.label,
+                fontWeight = if (sort == option) FontWeight.Bold else FontWeight.Normal,
+                color = if (sort == option) ElectricCyan else MaterialTheme.colorScheme.onSurface,
+              )
+            },
+            onClick = {
+              onSortSelected(option)
+              sortMenuOpen = false
+            },
+          )
+        }
+      }
     }
   }
 }

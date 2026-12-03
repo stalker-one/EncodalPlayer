@@ -69,7 +69,7 @@ fun StartupSplashOverlay(
   LaunchedEffect(visible) {
     if (!visible) return@LaunchedEffect
     launch {
-      logoAlpha.animateTo(1f, animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
+      logoAlpha.animateTo(1f, animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing))
     }
     launch {
       logoScale.animateTo(
@@ -83,11 +83,11 @@ fun StartupSplashOverlay(
     launch {
       ringProgress.animateTo(
         targetValue = 1f,
-        animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
       )
     }
     launch {
-      delay(120L)
+      delay(60L)
       launch { textAlpha.animateTo(1f, animationSpec = tween(durationMillis = 240)) }
       launch {
         textOffsetY.animateTo(
@@ -96,7 +96,7 @@ fun StartupSplashOverlay(
         )
       }
     }
-    delay(820L)
+    delay(450L)
     onFinished()
   }
 

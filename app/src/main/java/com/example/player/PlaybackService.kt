@@ -7,15 +7,21 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.example.EncodalApplication
 import com.example.MainActivity
+import com.example.data.local.DecoderMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 
 object PlayerSessionBridge {
   private val _audioSessionId = MutableStateFlow(0)
@@ -46,9 +52,54 @@ class PlaybackService : MediaSessionService() {
   @OptIn(UnstableApi::class)
   override fun onCreate() {
     super.onCreate()
+    // Decoder preference is read once when the playback service starts (cheap DataStore read).
+    val decoderMode =
+      runCatching {
+          runBlocking {
+            (application as EncodalApplication)
+              .container
+              .playerPreferences
+              .settingsFlow
+              .first()
+              .decoderMode
+          }
+        }
+        .getOrDefault(DecoderMode.HW_PLUS)
+
+    val codecSelector =
+      MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+        val all =
+          MediaCodecSelector.DEFAULT.getDecoderInfos(
+            mimeType,
+            requiresSecureDecoder,
+            requiresTunnelingDecoder,
+          )
+        when (decoderMode) {
+          DecoderMode.HW -> all.filter { !it.softwareOnly }.ifEmpty { all }
+          DecoderMode.SW -> all.sortedBy { if (it.softwareOnly) 0 else 1 }
+          DecoderMode.HW_PLUS -> all
+        }
+      }
+
     val renderersFactory =
       DefaultRenderersFactory(this)
         .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+        .setMediaCodecSelector(codecSelector)
+        .setEnableDecoderFallback(true)
+        // Async MediaCodec queueing keeps the playback thread free: smoother high-bitrate video.
+        .forceEnableMediaCodecAsynchronousQueueing()
+
+    // Faster start and quicker recovery after seeks, with enough buffer for network streams.
+    val loadControl =
+      DefaultLoadControl.Builder()
+        .setBufferDurationsMs(
+          /* minBufferMs = */ 15_000,
+          /* maxBufferMs = */ 50_000,
+          /* bufferForPlaybackMs = */ 250,
+          /* bufferForPlaybackAfterRebufferMs = */ 1_000,
+        )
+        .setPrioritizeTimeOverSizeThresholds(true)
+        .build()
 
     val audioAttributes =
       AudioAttributes.Builder()
@@ -58,6 +109,7 @@ class PlaybackService : MediaSessionService() {
 
     val player =
       ExoPlayer.Builder(this, renderersFactory)
+        .setLoadControl(loadControl)
         .setAudioAttributes(audioAttributes, true)
         .setHandleAudioBecomingNoisy(true)
         .build()

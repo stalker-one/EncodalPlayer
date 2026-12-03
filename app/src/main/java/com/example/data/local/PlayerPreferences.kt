@@ -24,6 +24,12 @@ enum class AspectMode(val label: String) {
   RATIO_4_3("4:3"),
 }
 
+enum class DecoderMode(val label: String) {
+  HW("HW Decoder"),
+  HW_PLUS("HW+ (Recommended)"),
+  SW("SW Decoder"),
+}
+
 data class PlayerSettings(
   val doubleTapSeekSeconds: Int = 10,
   val defaultPlaybackSpeed: Float = 1.0f,
@@ -39,6 +45,7 @@ data class PlayerSettings(
   val linkedFolderUris: Set<String> = emptySet(),
   val githubRepo: String = "stalker-one/EncodalPlayer",
   val onboardingShown: Boolean = false,
+  val decoderMode: DecoderMode = DecoderMode.HW_PLUS,
 ) {
   companion object {
     val Default =
@@ -57,6 +64,7 @@ data class PlayerSettings(
         linkedFolderUris = emptySet(),
         githubRepo = "stalker-one/EncodalPlayer",
         onboardingShown = false,
+        decoderMode = DecoderMode.HW_PLUS,
       )
   }
 }
@@ -78,6 +86,7 @@ class PlayerPreferences(private val context: Context) {
     val LINKED_FOLDERS = stringSetPreferencesKey("linked_folder_uris")
     val GITHUB_REPO = stringPreferencesKey("github_repo")
     val ONBOARDING_SHOWN = booleanPreferencesKey("onboarding_shown")
+    val DECODER_MODE = stringPreferencesKey("decoder_mode")
   }
 
   val settingsFlow: Flow<PlayerSettings> =
@@ -100,6 +109,9 @@ class PlayerPreferences(private val context: Context) {
         linkedFolderUris = prefs[Keys.LINKED_FOLDERS] ?: emptySet(),
         githubRepo = prefs[Keys.GITHUB_REPO] ?: "stalker-one/EncodalPlayer",
         onboardingShown = prefs[Keys.ONBOARDING_SHOWN] ?: false,
+        decoderMode =
+          DecoderMode.entries.firstOrNull { it.name == prefs[Keys.DECODER_MODE] }
+            ?: DecoderMode.HW_PLUS,
       )
     }
 
@@ -167,5 +179,9 @@ class PlayerPreferences(private val context: Context) {
 
   suspend fun setOnboardingShown(shown: Boolean) {
     context.playerDataStore.edit { it[Keys.ONBOARDING_SHOWN] = shown }
+  }
+
+  suspend fun setDecoderMode(mode: DecoderMode) {
+    context.playerDataStore.edit { it[Keys.DECODER_MODE] = mode.name }
   }
 }

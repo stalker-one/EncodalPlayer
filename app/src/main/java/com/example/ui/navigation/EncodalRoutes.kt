@@ -10,6 +10,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object SettingsRoute
 
+@Serializable data object TransferRoute
+
 @Serializable
 data class PlayerRoute(
   val mediaId: Long = -1L,
