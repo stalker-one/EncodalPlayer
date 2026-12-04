@@ -188,6 +188,10 @@ fun VideoListRow(
   onPlay: () -> Unit,
   onMore: () -> Unit,
   modifier: Modifier = Modifier,
+  showSize: Boolean = true,
+  showResolution: Boolean = true,
+  showNewTag: Boolean = true,
+  showLength: Boolean = true,
 ) {
   val isNew = remember(entry.addedAt) { System.currentTimeMillis() - entry.addedAt < NEW_WINDOW_MS }
   val sizeText = remember(entry.fileSizeBytes) { formatFileSize(entry.fileSizeBytes) }
@@ -207,11 +211,26 @@ fun VideoListRow(
       modifier = Modifier.padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 2.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      MediaThumbnailBox(
-        entry = entry,
-        showFormatBadge = false,
-        modifier = Modifier.width(112.dp).aspectRatio(16f / 9f),
-      )
+      Box(modifier = Modifier.width(112.dp).aspectRatio(16f / 9f)) {
+        MediaThumbnailBox(
+          entry = entry,
+          showFormatBadge = false,
+          modifier = Modifier.fillMaxSize(),
+        )
+        if (showLength && entry.durationMs > 0L) {
+          Text(
+            text = com.example.util.formatDuration(entry.durationMs),
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier =
+              Modifier.align(Alignment.BottomEnd)
+                .padding(4.dp)
+                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                .padding(horizontal = 4.dp, vertical = 1.dp),
+          )
+        }
+      }
       Spacer(modifier = Modifier.width(12.dp))
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
@@ -225,9 +244,11 @@ fun VideoListRow(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          entry.resolutionLabel?.let { Tag(text = it, color = CobaltBlue, textColor = ElectricCyan) }
-          if (isNew) Tag(text = "NEW", color = MintAccent, textColor = MintAccent)
-          if (sizeText.isNotEmpty()) {
+          if (showResolution) {
+            entry.resolutionLabel?.let { Tag(text = it, color = CobaltBlue, textColor = ElectricCyan) }
+          }
+          if (isNew && showNewTag) Tag(text = "NEW", color = MintAccent, textColor = MintAccent)
+          if (showSize && sizeText.isNotEmpty()) {
             Text(
               text = sizeText,
               style = MaterialTheme.typography.labelSmall,

@@ -116,6 +116,36 @@ class TransferViewModel(private val app: Application) : ViewModel() {
     _state.update { it.copy(message = null) }
   }
 
+  fun reportMessage(text: String) {
+    _state.update { it.copy(message = text) }
+  }
+
+  /**
+   * Handles the text of a scanned QR code. Fills in address and PIN so the sender is connected
+   * immediately; if files are already chosen the transfer starts right away.
+   * Returns true when the code was a valid Encodal code.
+   */
+  fun onQrScanned(text: String): Boolean {
+    val target = QrCodes.parse(text)
+    if (target == null) {
+      _state.update { it.copy(message = "That QR code isn't from Encodal Player") }
+      return false
+    }
+    _state.update {
+      it.copy(
+        mode = TransferMode.SEND,
+        selectedPeer = null,
+        manualAddress = "${target.host}:${target.port}",
+        pinInput = target.pin,
+        message =
+          if (it.selectedFiles.isEmpty()) "Connected to ${target.host}. Choose files to send."
+          else null,
+      )
+    }
+    if (_state.value.selectedFiles.isNotEmpty() && !_state.value.sending) startSending()
+    return true
+  }
+
   // ---- Receiving -------------------------------------------------------------------------------
 
   fun startReceiving() {

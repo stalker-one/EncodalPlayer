@@ -2,6 +2,14 @@ package com.example.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.asImageBitmap
+import com.example.transfer.QrCodes
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -74,9 +82,10 @@ import java.util.Locale
 @Composable
 fun TransferScreen(
   viewModel: TransferViewModel,
-  onBack: () -> Unit,
+  onBack: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
+  val context = androidx.compose.ui.platform.LocalContext.current
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val picker =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -92,31 +101,42 @@ fun TransferScreen(
   }
   LaunchedEffect(Unit) { viewModel.scanForDevices() }
 
+  // Google's code scanner runs in its own UI and needs no camera permission from this app.
+  val startScan: () -> Unit = {
+    val options =
+      GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()
+    GmsBarcodeScanning.getClient(context, options)
+      .startScan()
+      .addOnSuccessListener { barcode ->
+        val ok = viewModel.onQrScanned(barcode.rawValue.orEmpty())
+        if (ok && viewModel.uiState.value.selectedFiles.isEmpty()) picker.launch(arrayOf("*/*"))
+      }
+      .addOnFailureListener {
+        viewModel.reportMessage("QR scanner unavailable (${it.message ?: "needs Google Play services"}). Enter the address instead.")
+      }
+  }
+
+  Column(modifier = modifier.fillMaxSize()) {
+  ScreenTopBar(
+    title = "Transfer",
+    onBack = onBack,
+    actions = {
+      IconButton(onClick = startScan, modifier = Modifier.testTag("transfer_scan_qr_btn")) {
+        Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan QR code")
+      }
+    },
+  )
   LazyColumn(
     contentPadding = PaddingValues(16.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
-    modifier = modifier.fillMaxSize(),
+    modifier = Modifier.weight(1f).fillMaxWidth(),
   ) {
     item {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainer,
-          shape = CircleShape,
-          modifier = Modifier.size(38.dp).clip(CircleShape).clickable(onClick = onBack),
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", modifier = Modifier.size(19.dp))
-          }
-        }
-        Column {
-          Text("Encodal Fast File Transfer", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-          Text(
-            "Direct device-to-device over Wi-Fi or hotspot • no mobile data",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-      }
+      Text(
+        "Direct device-to-device over Wi-Fi or hotspot • no mobile data",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
     }
 
     item {
@@ -153,10 +173,11 @@ fun TransferScreen(
     }
 
     if (state.mode == TransferMode.SEND) {
-      sendSection(state, viewModel) { picker.launch(arrayOf("*/*")) }
+      sendSection(state, viewModel, onScanQr = startScan) { picker.launch(arrayOf("*/*")) }
     } else {
       receiveSection(state, viewModel)
     }
+  }
   }
 }
 
@@ -234,6 +255,7 @@ private fun SpeedCard(state: TransferUiState) {
 private fun androidx.compose.foundation.lazy.LazyListScope.sendSection(
   state: TransferUiState,
   viewModel: TransferViewModel,
+  onScanQr: () -> Unit,
   onPickFiles: () -> Unit,
 ) {
   item {
@@ -266,6 +288,21 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sendSection(
 
   item {
     Section("2 · Choose receiving device") {
+      Button(
+        onClick = onScanQr,
+        enabled = !state.sending,
+        colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
+        modifier = Modifier.fillMaxWidth().testTag("transfer_scan_qr_inline_btn"),
+      ) {
+        Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("Scan QR code to connect", fontWeight = FontWeight.Bold)
+      }
+      Text(
+        "Open Receive on the other device and scan the code it shows. Address and PIN are filled in for you.",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedButton(onClick = viewModel::scanForDevices, enabled = !state.scanning && !state.sending) {
           if (state.scanning) {
@@ -398,6 +435,30 @@ private fun androidx.compose.foundation.lazy.LazyListScope.receiveSection(
           Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("Address", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(address, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+          }
+        }
+        QrCodes.payload(state.receiveAddress, state.pin)?.let { payload ->
+          val qr = remember(payload) { QrCodes.bitmap(payload).asImageBitmap() }
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Image(
+              bitmap = qr,
+              contentDescription = "QR code for connecting to this device",
+              modifier =
+                Modifier.size(220.dp)
+                  .clip(RoundedCornerShape(12.dp))
+                  .background(Color.White)
+                  .padding(8.dp)
+                  .testTag("transfer_qr_image"),
+            )
+            Text(
+              "Scan this with the sending device",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
           }
         }
         Text(
