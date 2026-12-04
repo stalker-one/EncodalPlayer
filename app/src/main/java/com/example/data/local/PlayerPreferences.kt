@@ -73,6 +73,16 @@ data class PlayerSettings(
   val fieldShowNewTag: Boolean = true,
   // Audio
   val skipSilence: Boolean = false,
+  // Library view state that must survive an app restart
+  val uiSort: String = "",
+  val uiSortAscending: Boolean? = null,
+  val uiFilter: String = "",
+  val uiGridMode: Boolean = false,
+  val uiFoldersView: Boolean = true,
+  // Me page features
+  val privatePin: String = "",
+  val autoPip: Boolean = true,
+  val popupResizeSeconds: Int = 0,
 ) {
   companion object {
     val Default =
@@ -124,6 +134,13 @@ class PlayerPreferences(private val context: Context) {
     val FIELD_RESOLUTION = booleanPreferencesKey("field_resolution")
     val FIELD_NEW_TAG = booleanPreferencesKey("field_new_tag")
     val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
+    val UI_SORT = stringPreferencesKey("ui_sort")
+    val UI_SORT_ASC = booleanPreferencesKey("ui_sort_asc")
+    val UI_FILTER = stringPreferencesKey("ui_filter")
+    val UI_GRID = booleanPreferencesKey("ui_grid")
+    val UI_FOLDERS_VIEW = booleanPreferencesKey("ui_folders_view")
+    val PRIVATE_PIN = stringPreferencesKey("private_pin")
+    val AUTO_PIP = booleanPreferencesKey("auto_pip")
   }
 
   val settingsFlow: Flow<PlayerSettings> =
@@ -165,8 +182,46 @@ class PlayerPreferences(private val context: Context) {
         fieldShowResolution = prefs[Keys.FIELD_RESOLUTION] ?: true,
         fieldShowNewTag = prefs[Keys.FIELD_NEW_TAG] ?: true,
         skipSilence = prefs[Keys.SKIP_SILENCE] ?: false,
+        uiSort = prefs[Keys.UI_SORT] ?: "",
+        uiSortAscending = prefs[Keys.UI_SORT_ASC],
+        uiFilter = prefs[Keys.UI_FILTER] ?: "",
+        uiGridMode = prefs[Keys.UI_GRID] ?: false,
+        uiFoldersView = prefs[Keys.UI_FOLDERS_VIEW] ?: true,
+        privatePin = prefs[Keys.PRIVATE_PIN] ?: "",
+        autoPip = prefs[Keys.AUTO_PIP] ?: true,
       )
     }
+
+  suspend fun setUiSort(sortName: String, ascending: Boolean) {
+    context.playerDataStore.edit {
+      it[Keys.UI_SORT] = sortName
+      it[Keys.UI_SORT_ASC] = ascending
+    }
+  }
+
+  suspend fun setUiAscending(ascending: Boolean) {
+    context.playerDataStore.edit { it[Keys.UI_SORT_ASC] = ascending }
+  }
+
+  suspend fun setUiFilter(filterName: String) {
+    context.playerDataStore.edit { it[Keys.UI_FILTER] = filterName }
+  }
+
+  suspend fun setUiGridMode(grid: Boolean) {
+    context.playerDataStore.edit { it[Keys.UI_GRID] = grid }
+  }
+
+  suspend fun setUiFoldersView(folders: Boolean) {
+    context.playerDataStore.edit { it[Keys.UI_FOLDERS_VIEW] = folders }
+  }
+
+  suspend fun setPrivatePin(pin: String) {
+    context.playerDataStore.edit { it[Keys.PRIVATE_PIN] = pin }
+  }
+
+  suspend fun setAutoPip(enabled: Boolean) {
+    context.playerDataStore.edit { it[Keys.AUTO_PIP] = enabled }
+  }
 
   suspend fun updateDoubleTapSeek(seconds: Int) {
     context.playerDataStore.edit { it[Keys.DOUBLE_TAP_SEEK] = seconds }

@@ -10,6 +10,7 @@ import java.nio.ByteBuffer
 import java.nio.channels.SocketChannel
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -49,6 +50,7 @@ class FileSender(private val context: Context) {
     port: Int,
     pin: String,
     items: List<SendItem>,
+    onItemDone: (SendItem) -> Unit = {},
     onBytesSent: (Long) -> Unit,
   ) =
     withContext(Dispatchers.IO) {
@@ -70,10 +72,17 @@ class FileSender(private val context: Context) {
           }
         }
 
+      // An item is "done" once every one of its parts has been acknowledged by the receiver.
+      val pendingParts = parts.groupBy { it.transferId }.mapValues { AtomicInteger(it.value.size) }
       val gate = Semaphore(TransferProtocol.MAX_PARALLEL_STREAMS)
       coroutineScope {
         parts
-          .map { part -> async { gate.withPermit { sendPart(host, port, pin, part, onBytesSent) } } }
+          .map { part ->
+            async {
+              gate.withPermit { sendPart(host, port, pin, part, onBytesSent) }
+              if (pendingParts.getValue(part.transferId).decrementAndGet() == 0) onItemDone(part.item)
+            }
+          }
           .awaitAll()
       }
     }
@@ -85,7 +94,7 @@ class FileSender(private val context: Context) {
       if (cancelled) throw IOException("Cancelled")
       channel.socket().apply {
         sendBufferSize = TransferProtocol.SOCKET_BUFFER_BYTES
-        tcpNoDelay = false
+        tcpNoDelay = true
         keepAlive = true
         connect(InetSocketAddress(host, port), 5_000)
       }

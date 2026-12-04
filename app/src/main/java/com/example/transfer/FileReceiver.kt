@@ -33,7 +33,7 @@ class FileReceiver(
   private val listener: Listener,
 ) {
   interface Listener {
-    fun onFileStarted(id: Long, name: String, totalBytes: Long)
+    fun onFileStarted(id: Long, name: String, totalBytes: Long, senderHost: String)
 
     fun onBytesReceived(id: Long, bytes: Long)
 
@@ -145,7 +145,10 @@ class FileReceiver(
         }
         val text = String(packet.data, 0, packet.length, Charsets.UTF_8)
         if (text == TransferProtocol.DISCOVERY_QUERY) {
-          val reply = "${TransferProtocol.DISCOVERY_REPLY_PREFIX}|$port|$safeName".toByteArray()
+          // The PIN is announced to whoever asks while this receiver is running. Starting "Receive"
+          // is the user's explicit consent to be found; the PIN still blocks devices that never
+          // saw the announcement and stops transfers once the receiver is stopped.
+          val reply = "${TransferProtocol.DISCOVERY_REPLY_PREFIX}|$port|$pin|$safeName".toByteArray()
           runCatching {
             socket.send(DatagramPacket(reply, reply.size, packet.address, packet.port))
           }
@@ -166,7 +169,7 @@ class FileReceiver(
       if (header.length < 0 || header.offset < 0 || header.offset + header.length > header.totalSize) {
         throw IOException("Invalid part range")
       }
-      sink = getOrCreateSink(header)
+      sink = getOrCreateSink(header, client.socket().inetAddress?.hostAddress.orEmpty())
 
       val buffer = ByteBuffer.allocateDirect(TransferProtocol.CHUNK_BYTES)
       var position = header.offset
@@ -194,12 +197,12 @@ class FileReceiver(
     }
   }
 
-  private fun getOrCreateSink(header: TransferProtocol.PartHeader): Sink {
+  private fun getOrCreateSink(header: TransferProtocol.PartHeader, senderHost: String): Sink {
     synchronized(sinks) {
       sinks[header.transferId]?.let { return it }
       val sink = openSink(header)
       sinks[header.transferId] = sink
-      listener.onFileStarted(header.transferId, sink.name, header.totalSize)
+      listener.onFileStarted(header.transferId, sink.name, header.totalSize, senderHost)
       return sink
     }
   }

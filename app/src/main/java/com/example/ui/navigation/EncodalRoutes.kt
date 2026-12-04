@@ -14,6 +14,18 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object MusicRoute
 
+@Serializable data object PrivateRoute
+
+@Serializable data object BinRoute
+
+@Serializable data object StatusRoute
+
+@Serializable data object CloudRoute
+
+@Serializable data object PopupRoute
+
+@Serializable data object ManagerRoute
+
 @Serializable data object MeRoute
 
 @Serializable data object ThemeRoute

@@ -18,6 +18,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.width
+import android.os.Environment
+import android.os.StatFs
+import com.example.util.formatFileSize
 import androidx.compose.material.icons.outlined.Checkroom
 import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.Delete
@@ -61,6 +68,20 @@ enum class MeItem(val label: String, val icon: ImageVector, val isNew: Boolean =
   POPUP_PLAY("Custom Pop-up Play", Icons.Outlined.PictureInPictureAlt),
 }
 
+private fun MeItem.tint(): Color =
+  when (this) {
+    MeItem.FILE_TRANSFER -> Color(0xFF16A34A)
+    MeItem.PRIVATE_FOLDER -> Color(0xFF7C3AED)
+    MeItem.VIDEO_PLAYLISTS -> Color(0xFFEA580C)
+    MeItem.MEDIA_MANAGER -> Color(0xFF0284C7)
+    MeItem.LOCAL_NETWORK -> Color(0xFF0D9488)
+    MeItem.MUSIC_PLAYER -> Color(0xFFDB2777)
+    MeItem.CLOUD_DRIVE -> Color(0xFF2563EB)
+    MeItem.RECYCLE_BIN -> Color(0xFFDC2626)
+    MeItem.STATUS_SAVER -> Color(0xFF22C55E)
+    MeItem.POPUP_PLAY -> Color(0xFF9333EA)
+  }
+
 @Composable
 fun MeScreen(
   onItem: (MeItem) -> Unit,
@@ -94,8 +115,10 @@ fun MeScreen(
         text = "Me",
         style = MaterialTheme.typography.headlineMedium,
         fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 14.dp),
+        modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 12.dp),
       )
+      ProfileCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+      Spacer(Modifier.height(12.dp))
       Column(
         modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -165,6 +188,49 @@ private fun Card(content: @Composable () -> Unit) {
 }
 
 @Composable
+private fun ProfileCard(modifier: Modifier = Modifier) {
+  val (total, free) =
+    remember {
+      runCatching {
+          val st = StatFs(Environment.getExternalStorageDirectory().path)
+          st.totalBytes to st.availableBytes
+        }
+        .getOrDefault(0L to 0L)
+    }
+  Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp), shadowElevation = 1.dp, modifier = modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(
+          modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primary),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(Icons.Default.PlayArrow, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(30.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+          Text("Encodal Player", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+          Text(
+            "Video • Music • Transfer",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+      if (total > 0) {
+        LinearProgressIndicator(
+          progress = { ((total - free).toFloat() / total.toFloat()).coerceIn(0f, 1f) },
+          modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+        )
+        Text(
+          "${formatFileSize(free)} free of ${formatFileSize(total)}",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+  }
+}
+
+@Composable
 private fun GridCell(item: MeItem, modifier: Modifier, onClick: () -> Unit) {
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -172,22 +238,27 @@ private fun GridCell(item: MeItem, modifier: Modifier, onClick: () -> Unit) {
     modifier = modifier.clickable(onClick = onClick).padding(vertical = 8.dp).testTag("me_${item.name.lowercase()}"),
   ) {
     Box {
-      Icon(item.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(38.dp))
+      Box(
+        modifier = Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(item.tint().copy(alpha = 0.14f)),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(item.icon, contentDescription = null, tint = item.tint(), modifier = Modifier.size(28.dp))
+      }
       if (item.isNew) {
         Text(
           text = "NEW",
           color = Color.White,
-          fontSize = 10.sp,
+          fontSize = 9.sp,
           fontWeight = FontWeight.Bold,
           modifier =
             Modifier.align(Alignment.TopEnd)
-              .padding(start = 26.dp)
+              .padding(start = 38.dp)
               .background(Color(0xFFEF4565), RoundedCornerShape(4.dp))
-              .padding(horizontal = 5.dp, vertical = 1.dp),
+              .padding(horizontal = 4.dp, vertical = 1.dp),
         )
       }
     }
-    Text(item.label, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, maxLines = 1)
+    Text(item.label, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, maxLines = 1)
   }
 }
 

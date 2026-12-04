@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +20,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class TransferMode { SEND, RECEIVE }
+enum class TransferMode { SEND, RECEIVE, HISTORY }
 
 enum class IncomingStatus { RECEIVING, DONE, FAILED }
 
@@ -52,6 +53,10 @@ data class TransferUiState(
   // Shared
   val speedBytesPerSecond: Long = 0L,
   val message: String? = null,
+  val deviceName: String = "",
+  val history: List<HistoryEntry> = emptyList(),
+  /** Set when the screen should open the file picker (e.g. after tapping a nearby device). */
+  val pendingPick: Boolean = false,
 )
 
 class TransferViewModel(private val app: Application) : ViewModel() {
@@ -59,6 +64,29 @@ class TransferViewModel(private val app: Application) : ViewModel() {
   val uiState: StateFlow<TransferUiState> = _state.asStateFlow()
 
   private val sender = FileSender(app)
+  private val historyStore = TransferHistoryStore(app)
+  private val receiveMeta = ConcurrentHashMap<Long, Pair<String, Long>>() // id -> (sender host, start ms)
+  /** Start sending as soon as files are picked (set when a device was chosen before any files). */
+  private var autoSendAfterPick = false
+
+  init {
+    _state.update { it.copy(deviceName = Build.MODEL ?: "This device", history = historyStore.load()) }
+  }
+
+  private fun nameForHost(host: String): String =
+    _state.value.peers.firstOrNull { it.host == host }?.name
+      ?: _state.value.history.firstOrNull { it.deviceAddress == host }?.deviceName
+      ?: host.ifBlank { "Unknown device" }
+
+  private fun record(entry: HistoryEntry) {
+    val updated = historyStore.add(entry)
+    _state.update { it.copy(history = updated) }
+  }
+
+  fun clearHistory(deviceKey: String? = null) {
+    val updated = historyStore.clear(deviceKey)
+    _state.update { it.copy(history = updated) }
+  }
   private var receiver: FileReceiver? = null
   private var sendJob: Job? = null
   private var scanJob: Job? = null
@@ -67,7 +95,8 @@ class TransferViewModel(private val app: Application) : ViewModel() {
 
   private val receiveListener =
     object : FileReceiver.Listener {
-      override fun onFileStarted(id: Long, name: String, totalBytes: Long) {
+      override fun onFileStarted(id: Long, name: String, totalBytes: Long, senderHost: String) {
+        receiveMeta[id] = senderHost to System.currentTimeMillis()
         _state.update { it.copy(incoming = it.incoming + IncomingFile(id, name, totalBytes)) }
         viewModelScope.launch { ensureSpeedTicker() }
       }
@@ -85,6 +114,7 @@ class TransferViewModel(private val app: Application) : ViewModel() {
       }
 
       override fun onFileCompleted(id: Long, savedUri: Uri?) {
+        logIncoming(id, success = true)
         _state.update { state ->
           state.copy(
             incoming =
@@ -97,6 +127,7 @@ class TransferViewModel(private val app: Application) : ViewModel() {
       }
 
       override fun onFileFailed(id: Long, reason: String) {
+        logIncoming(id, success = false)
         _state.update { state ->
           state.copy(
             incoming =
@@ -107,6 +138,24 @@ class TransferViewModel(private val app: Application) : ViewModel() {
         }
       }
     }
+
+  private fun logIncoming(id: Long, success: Boolean) {
+    val file = _state.value.incoming.firstOrNull { it.id == id } ?: return
+    val (host, startedAt) = receiveMeta.remove(id) ?: ("" to System.currentTimeMillis())
+    val seconds = ((System.currentTimeMillis() - startedAt) / 1000.0).coerceAtLeast(0.001)
+    record(
+      HistoryEntry(
+        deviceName = nameForHost(host),
+        deviceAddress = host,
+        direction = HistoryDirection.RECEIVED,
+        fileName = file.name,
+        sizeBytes = file.totalBytes,
+        timestamp = System.currentTimeMillis(),
+        success = success,
+        avgSpeedBytesPerSecond = if (success) (file.totalBytes / seconds).toLong() else 0L,
+      )
+    )
+  }
 
   fun setMode(mode: TransferMode) {
     _state.update { it.copy(mode = mode) }
@@ -143,6 +192,7 @@ class TransferViewModel(private val app: Application) : ViewModel() {
       )
     }
     if (_state.value.selectedFiles.isNotEmpty() && !_state.value.sending) startSending()
+    else autoSendAfterPick = true
     return true
   }
 
@@ -181,6 +231,31 @@ class TransferViewModel(private val app: Application) : ViewModel() {
         val known = state.selectedFiles.map { it.uri }.toSet()
         state.copy(selectedFiles = state.selectedFiles + items.filter { it.uri !in known })
       }
+      if (autoSendAfterPick) {
+        autoSendAfterPick = false
+        if (!_state.value.sending) startSending()
+      }
+    }
+  }
+
+  fun consumePendingPick() {
+    _state.update { it.copy(pendingPick = false) }
+  }
+
+  /**
+   * A nearby device was tapped: its address and PIN (announced by the receiver) are filled in, and
+   * the transfer starts right away if files are already chosen; otherwise the picker opens first.
+   */
+  fun onPeerTapped(peer: Peer) {
+    if (_state.value.sending) return
+    _state.update {
+      it.copy(selectedPeer = peer, manualAddress = "", pinInput = peer.pin.filter(Char::isDigit).take(4))
+    }
+    if (_state.value.selectedFiles.isNotEmpty()) {
+      startSending()
+    } else {
+      autoSendAfterPick = true
+      _state.update { it.copy(pendingPick = true) }
     }
   }
 
@@ -197,20 +272,28 @@ class TransferViewModel(private val app: Application) : ViewModel() {
         val peers =
           runCatching { PeerDiscovery.scan() }.getOrDefault(emptyList()).filter { it.host != own }
         _state.update { state ->
+          // Keep the selection on the same device and refresh its PIN (it changes per receive session).
+          val selected =
+            peers.firstOrNull { sel -> state.selectedPeer?.let { it.host == sel.host && it.port == sel.port } == true }
+              ?: peers.singleOrNull()
           state.copy(
             scanning = false,
             peers = peers,
-            selectedPeer =
-              state.selectedPeer?.takeIf { sel -> peers.any { it.host == sel.host && it.port == sel.port } }
-                ?: peers.singleOrNull(),
+            selectedPeer = selected,
+            pinInput = selected?.pin?.filter(Char::isDigit)?.take(4)?.ifEmpty { null } ?: state.pinInput,
           )
         }
       }
   }
 
   fun selectPeer(peer: Peer?) {
-    _state.update { it.copy(selectedPeer = peer) }
+    _state.update {
+      it.copy(selectedPeer = peer, pinInput = peer?.pin?.filter(Char::isDigit)?.take(4) ?: it.pinInput)
+    }
   }
+
+  /** Files currently chosen, for handing to a system share sheet (e.g. Bluetooth). */
+  fun selectedUris(): List<Uri> = _state.value.selectedFiles.map { it.uri }
 
   fun setManualAddress(value: String) {
     _state.update { it.copy(manualAddress = value, selectedPeer = null) }
@@ -238,6 +321,9 @@ class TransferViewModel(private val app: Application) : ViewModel() {
     }
     val files = state.selectedFiles
     val pin = state.pinInput
+    val deviceName = state.selectedPeer?.name ?: nameForHost(target.first)
+    val startedAt = System.currentTimeMillis()
+    val done = ConcurrentHashMap.newKeySet<Uri>()
     sendJob =
       viewModelScope.launch {
         bytesCounter.set(0L)
@@ -251,7 +337,22 @@ class TransferViewModel(private val app: Application) : ViewModel() {
         }
         ensureSpeedTicker()
         try {
-          sender.send(target.first, target.second, pin, files) { delta ->
+          sender.send(
+            target.first,
+            target.second,
+            pin,
+            files,
+            onItemDone = { item ->
+              done.add(item.uri)
+              val seconds = ((System.currentTimeMillis() - startedAt) / 1000.0).coerceAtLeast(0.001)
+              record(
+                HistoryEntry(
+                  deviceName, target.first, HistoryDirection.SENT, item.name, item.sizeBytes,
+                  System.currentTimeMillis(), true, (bytesCounter.get() / seconds).toLong(),
+                )
+              )
+            },
+          ) { delta ->
             bytesCounter.addAndGet(delta)
             _state.update { it.copy(sentBytes = it.sentBytes + delta) }
           }
@@ -267,6 +368,15 @@ class TransferViewModel(private val app: Application) : ViewModel() {
           _state.update { it.copy(sending = false) }
           throw e
         } catch (e: Exception) {
+          // Files that did not finish are logged as failed so the history shows what went wrong.
+          files.filter { it.uri !in done }.forEach { item ->
+            record(
+              HistoryEntry(
+                deviceName, target.first, HistoryDirection.SENT, item.name, item.sizeBytes,
+                System.currentTimeMillis(), false, 0L,
+              )
+            )
+          }
           _state.update { it.copy(sending = false, message = e.message ?: "Transfer failed") }
         }
       }
