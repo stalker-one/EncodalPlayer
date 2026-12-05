@@ -12,6 +12,7 @@ import com.example.data.local.MediaEntryEntity
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.PlaylistMediaCrossRef
 import com.example.data.local.PlaylistWithItems
+import com.example.util.MediaFormatHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -335,14 +336,7 @@ class MediaRepository(
           ?: parsedUri.host
           ?: "Network Stream"
       val title = customTitle?.trim()?.takeIf { it.isNotBlank() } ?: inferredName
-      val lower = trimmed.lowercase()
-      val mimeType =
-        when {
-          lower.contains(".m3u8") -> "application/x-mpegURL"
-          lower.contains(".mpd") -> "application/dash+xml"
-          lower.contains(".mp3") -> "audio/mpeg"
-          else -> "video/mp4"
-        }
+      val mimeType = MediaFormatHelper.inferStreamMimeType(trimmed)
       val entry =
         MediaEntryEntity(
           uri = trimmed,
@@ -437,18 +431,32 @@ class MediaRepository(
         ".mov",
         ".m4v",
         ".3gp",
+        ".3g2",
         ".ts",
         ".mts",
         ".m2ts",
+        ".mpg",
+        ".mpeg",
+        ".vob",
         ".flv",
         ".wmv",
+        ".rmvb",
+        ".ogv",
         ".mp3",
         ".m4a",
         ".aac",
         ".flac",
         ".wav",
         ".ogg",
+        ".oga",
         ".opus",
+        ".wma",
+        ".alac",
+        ".ac3",
+        ".eac3",
+        ".dts",
+        ".amr",
+        ".mka",
       ) + IMAGE_EXTENSIONS
   }
 }

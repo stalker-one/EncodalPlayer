@@ -24,6 +24,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.example.data.local.AspectMode
+import com.example.data.local.DecoderMode
 import com.example.data.local.MediaEntryEntity
 import com.example.data.local.PlayerPreferences
 import com.example.data.local.PlayerSettings
@@ -32,7 +33,10 @@ import com.example.player.EqualizerManager
 import com.example.player.EqualizerUiState
 import com.example.player.PlaybackService
 import com.example.player.PlayerSessionBridge
+import com.example.util.MediaFormatHelper
+import com.example.util.formatDuration
 import com.google.common.util.concurrent.ListenableFuture
+import java.util.Locale
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,15 +55,19 @@ data class TrackOption(
   val tracksGroup: Tracks.Group,
 )
 
+data class PlaybackProgress(
+  val positionMs: Long = 0L,
+  val durationMs: Long = 0L,
+  val bufferedPositionMs: Long = 0L,
+)
+
 data class PlayerUiState(
   val currentEntry: MediaEntryEntity? = null,
   val queue: List<MediaEntryEntity> = emptyList(),
   val currentIndex: Int = 0,
   val isPlaying: Boolean = false,
   val isBuffering: Boolean = false,
-  val currentPositionMs: Long = 0L,
   val durationMs: Long = 0L,
-  val bufferedPositionMs: Long = 0L,
   val playbackSpeed: Float = 1.0f,
   val repeatMode: Int = Player.REPEAT_MODE_OFF,
   val aspectMode: AspectMode = AspectMode.FIT,
@@ -73,6 +81,7 @@ data class PlayerUiState(
   val audioTracks: List<TrackOption> = emptyList(),
   val subtitleTracks: List<TrackOption> = emptyList(),
   val decoderBadge: String = "HW+",
+  val activeDecoderMode: DecoderMode = DecoderMode.HW_PLUS,
   val videoResolution: String = "",
   val videoCodec: String = "",
   val audioCodec: String = "",
@@ -83,6 +92,8 @@ data class PlayerUiState(
   val equalizerState: EqualizerUiState = EqualizerUiState(),
   val settings: PlayerSettings = PlayerSettings.Default,
   val errorMessage: String? = null,
+  val rawErrorDetails: String? = null,
+  val isDecoderError: Boolean = false,
   val statusToast: String? = null,
 )
 
@@ -96,6 +107,9 @@ class PlayerViewModel(
   private val _uiState = MutableStateFlow(PlayerUiState())
   val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
+  private val _progressFlow = MutableStateFlow(PlaybackProgress())
+  val progressFlow: StateFlow<PlaybackProgress> = _progressFlow.asStateFlow()
+
   private val _playerFlow = MutableStateFlow<Player?>(null)
   val playerFlow: StateFlow<Player?> = _playerFlow.asStateFlow()
 
@@ -108,19 +122,30 @@ class PlayerViewModel(
   private var sleepTimerJob: Job? = null
   private var statusToastJob: Job? = null
 
+  private var autoSwFallbackAttemptedUri: String? = null
+  private var lastPreferenceDecoderMode: DecoderMode? = null
+
   private val playerListener =
     object : Player.Listener {
       override fun onIsPlayingChanged(isPlaying: Boolean) {
         _uiState.update { it.copy(isPlaying = isPlaying) }
+        syncProgressSnapshot()
         if (!isPlaying) persistCurrentProgress()
       }
 
       override fun onPlaybackStateChanged(playbackState: Int) {
+        val dur = controller?.duration?.coerceAtLeast(0L) ?: _uiState.value.durationMs
         _uiState.update {
           it.copy(
             isBuffering = playbackState == Player.STATE_BUFFERING,
-            durationMs = controller?.duration?.coerceAtLeast(0L) ?: it.durationMs,
+            durationMs = dur,
           )
+        }
+        syncProgressSnapshot()
+        if (playbackState == Player.STATE_READY) {
+          _uiState.update {
+            it.copy(errorMessage = null, rawErrorDetails = null, isDecoderError = false)
+          }
         }
         if (playbackState == Player.STATE_ENDED) {
           persistCurrentProgress(resetToStart = true)
@@ -136,14 +161,25 @@ class PlayerViewModel(
         val idx = controller?.currentMediaItemIndex ?: 0
         val queue = _uiState.value.queue
         val entry = queue.getOrNull(idx)
+        if (entry?.uri != autoSwFallbackAttemptedUri) {
+          autoSwFallbackAttemptedUri = null
+        }
+        val dur = controller?.duration?.coerceAtLeast(0L) ?: 0L
         _uiState.update {
           it.copy(
             currentIndex = idx,
             currentEntry = entry ?: it.currentEntry,
-            durationMs = controller?.duration?.coerceAtLeast(0L) ?: 0L,
+            durationMs = dur,
+            videoResolution = "",
+            videoCodec = "",
+            audioCodec = "",
+            frameRate = 0f,
             errorMessage = null,
+            rawErrorDetails = null,
+            isDecoderError = false,
           )
         }
+        syncProgressSnapshot()
         if (_uiState.value.sleepAtEndOfMedia && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
           controller?.pause()
           cancelSleepTimer()
@@ -175,10 +211,31 @@ class PlayerViewModel(
       }
 
       override fun onPlayerError(error: PlaybackException) {
+        val currentUri = _uiState.value.currentEntry?.uri
+        val isDecoderIssue = MediaFormatHelper.isDecoderFailure(error.errorCode, error.message)
+        val currentMode = PlayerSessionBridge.activeDecoderMode.value
+
+        if (isDecoderIssue && currentMode != DecoderMode.SW && currentUri != null && autoSwFallbackAttemptedUri != currentUri) {
+          autoSwFallbackAttemptedUri = currentUri
+          _uiState.update {
+            it.copy(
+              isBuffering = true,
+              errorMessage = null,
+              rawErrorDetails = null,
+              isDecoderError = false,
+            )
+          }
+          PlayerSessionBridge.switchDecoderMode(DecoderMode.SW, resumePlay = true)
+          showToast("Hardware limit reached • Switched to SW+ (FFmpeg)")
+          return
+        }
+
         _uiState.update {
           it.copy(
             isBuffering = false,
-            errorMessage = error.localizedMessage ?: "Unable to play this media stream or file",
+            errorMessage = MediaFormatHelper.friendlyPlaybackError(error.errorCode, error.message),
+            rawErrorDetails = error.cause?.message ?: error.message,
+            isDecoderError = isDecoderIssue,
           )
         }
       }
@@ -219,6 +276,11 @@ class PlayerViewModel(
   private fun observePreferences() {
     viewModelScope.launch {
       preferences.settingsFlow.collect { settings ->
+        val prevMode = lastPreferenceDecoderMode
+        lastPreferenceDecoderMode = settings.decoderMode
+        if (prevMode != null && prevMode != settings.decoderMode) {
+          PlayerSessionBridge.switchDecoderMode(settings.decoderMode, resumePlay = controller?.isPlaying == true)
+        }
         _uiState.update { state ->
           state.copy(
             settings = settings,
@@ -238,12 +300,28 @@ class PlayerViewModel(
       }
     }
     viewModelScope.launch {
+      PlayerSessionBridge.activeDecoderMode.collect { mode ->
+        _uiState.update { it.copy(activeDecoderMode = mode) }
+      }
+    }
+    viewModelScope.launch {
       PlayerSessionBridge.audioSessionId.collect { sessionId ->
         if (sessionId > 0) {
           val eqState = equalizerManager.attachToAudioSession(sessionId)
           _uiState.update { it.copy(equalizerState = eqState) }
         }
       }
+    }
+  }
+
+  private fun syncProgressSnapshot() {
+    val mc = controller ?: return
+    val pos = mc.currentPosition.coerceAtLeast(0L)
+    val dur = mc.duration.coerceAtLeast(0L)
+    val buf = mc.bufferedPosition.coerceAtLeast(0L)
+    val cur = _progressFlow.value
+    if (cur.positionMs != pos || cur.durationMs != dur || cur.bufferedPositionMs != buf) {
+      _progressFlow.value = PlaybackProgress(pos, dur, buf)
     }
   }
 
@@ -255,27 +333,13 @@ class PlayerViewModel(
         while (true) {
           val mc = controller
           if (mc == null || !mc.isPlaying) {
-            delay(500L)
+            delay(450L)
             continue
           }
-          delay(250L)
-          val pos = mc.currentPosition.coerceAtLeast(0L)
-          val dur = mc.duration.coerceAtLeast(0L)
-          val buf = mc.bufferedPosition.coerceAtLeast(0L)
-          val playing = mc.isPlaying
-          val cur = _uiState.value
-          if (cur.currentPositionMs != pos || cur.durationMs != dur || cur.bufferedPositionMs != buf || cur.isPlaying != playing) {
-            _uiState.update {
-              it.copy(
-                currentPositionMs = pos,
-                durationMs = dur,
-                bufferedPositionMs = buf,
-                isPlaying = playing,
-              )
-            }
-          }
+          delay(200L)
+          syncProgressSnapshot()
           tickCount++
-          if (tickCount % 16 == 0 && playing) {
+          if (tickCount % 20 == 0 && mc.isPlaying) {
             persistCurrentProgress()
           }
         }
@@ -303,6 +367,8 @@ class PlayerViewModel(
         return@launch
       }
 
+      autoSwFallbackAttemptedUri = null
+
       val queueList: List<MediaEntryEntity> =
         if (playlistId > 0L) {
           val playlists = repository.playlistsWithItems.first()
@@ -325,6 +391,12 @@ class PlayerViewModel(
           aspectMode = settings.defaultAspectMode,
           playbackSpeed = settings.defaultPlaybackSpeed,
           errorMessage = null,
+          rawErrorDetails = null,
+          isDecoderError = false,
+          videoResolution = "",
+          videoCodec = "",
+          audioCodec = "",
+          frameRate = 0f,
           showControls = true,
         )
       }
@@ -340,12 +412,18 @@ class PlayerViewModel(
             } else {
               0L
             }
+          _progressFlow.value =
+            PlaybackProgress(
+              positionMs = resumePos,
+              durationMs = targetEntry.durationMs.coerceAtLeast(0L),
+              bufferedPositionMs = resumePos,
+            )
           mc.setMediaItems(mediaItems, startIndex, resumePos)
           mc.setPlaybackSpeed(settings.defaultPlaybackSpeed)
           mc.prepare()
           mc.play()
           if (resumePos > 0L) {
-            showToast("Resumed from ${com.example.util.formatDuration(resumePos)}")
+            showToast("Resumed from ${formatDuration(resumePos)}")
           }
         }
       }
@@ -370,8 +448,8 @@ class PlayerViewModel(
             .setAlbumTitle(entry.folderName)
             .build()
         )
-    if (entry.mimeType.isNotBlank() && !entry.uri.startsWith("content://")) {
-      builder.setMimeType(entry.mimeType)
+    MediaFormatHelper.adaptiveMimeTypeOrNull(entry.uri, entry.mimeType)?.let { adaptiveMime ->
+      builder.setMimeType(adaptiveMime)
     }
     val subUri = entry.subtitleUri
     if (!subUri.isNullOrBlank()) {
@@ -459,8 +537,7 @@ class PlayerViewModel(
               aCodec = fmt.sampleMimeType?.substringAfter('/')?.uppercase() ?: ""
             }
             val lang = fmt.language?.uppercase()
-            val channels =
-              if (fmt.channelCount > 0) "${fmt.channelCount}ch" else ""
+            val channels = if (fmt.channelCount > 0) "${fmt.channelCount}ch" else ""
             val label =
               listOfNotNull(
                 fmt.label ?: "Audio Track ${audio.size + 1}",
@@ -526,6 +603,40 @@ class PlayerViewModel(
     }
   }
 
+  fun cycleDecoderMode() {
+    val current = PlayerSessionBridge.activeDecoderMode.value
+    val next =
+      when (current) {
+        DecoderMode.HW_PLUS -> DecoderMode.SW
+        DecoderMode.SW -> DecoderMode.HW
+        DecoderMode.HW -> DecoderMode.HW_PLUS
+      }
+    switchDecoderModeLive(next)
+  }
+
+  fun switchDecoderModeLive(mode: DecoderMode) {
+    _uiState.update {
+      it.copy(
+        isBuffering = true,
+        errorMessage = null,
+        rawErrorDetails = null,
+        isDecoderError = false,
+      )
+    }
+    PlayerSessionBridge.switchDecoderMode(mode, resumePlay = true)
+    val label =
+      when (mode) {
+        DecoderMode.HW -> "HW Decoder"
+        DecoderMode.HW_PLUS -> "HW+ Hybrid Decoder"
+        DecoderMode.SW -> "SW+ (FFmpeg) Decoder"
+      }
+    showToast("Switched to $label")
+  }
+
+  fun setScrubbing(active: Boolean, fractionalTolerance: Double? = null) {
+    PlayerSessionBridge.setScrubbingMode(active, fractionalTolerance)
+  }
+
   fun togglePlayPause() {
     val mc = controller ?: return
     if (mc.isPlaying) mc.pause() else mc.play()
@@ -533,16 +644,19 @@ class PlayerViewModel(
 
   fun seekTo(positionMs: Long) {
     val mc = controller ?: return
-    val clamped = positionMs.coerceIn(0L, mc.duration.coerceAtLeast(0L))
+    val dur = mc.duration.coerceAtLeast(0L)
+    val clamped = if (dur > 0L) positionMs.coerceIn(0L, dur) else positionMs.coerceAtLeast(0L)
     mc.seekTo(clamped)
-    _uiState.update { it.copy(currentPositionMs = clamped) }
+    _progressFlow.update { it.copy(positionMs = clamped) }
   }
 
   fun seekBy(deltaMs: Long) {
     val mc = controller ?: return
-    val target = (mc.currentPosition + deltaMs).coerceIn(0L, mc.duration.coerceAtLeast(0L))
+    val dur = mc.duration.coerceAtLeast(0L)
+    val raw = mc.currentPosition + deltaMs
+    val target = if (dur > 0L) raw.coerceIn(0L, dur) else raw.coerceAtLeast(0L)
     mc.seekTo(target)
-    _uiState.update { it.copy(currentPositionMs = target) }
+    _progressFlow.update { it.copy(positionMs = target) }
   }
 
   fun playNext() {
@@ -558,6 +672,7 @@ class PlayerViewModel(
     val mc = controller ?: return
     if (mc.currentPosition > 5000L || !mc.hasPreviousMediaItem()) {
       mc.seekTo(0L)
+      _progressFlow.update { it.copy(positionMs = 0L) }
     } else {
       persistCurrentProgress()
       mc.seekToPreviousMediaItem()
@@ -578,7 +693,7 @@ class PlayerViewModel(
     val clamped = speed.coerceIn(0.25f, 4.0f)
     controller?.setPlaybackSpeed(clamped)
     _uiState.update { it.copy(playbackSpeed = clamped) }
-    showToast(String.format(java.util.Locale.US, "Speed %.2fx", clamped))
+    showToast(String.format(Locale.US, "Speed %.2fx", clamped))
   }
 
   fun cycleAspectMode() {
@@ -654,7 +769,9 @@ class PlayerViewModel(
       viewModelScope.launch {
         while (_uiState.value.sleepTimerSecondsLeft > 0) {
           delay(1000L)
-          _uiState.update { it.copy(sleepTimerSecondsLeft = (it.sleepTimerSecondsLeft - 1).coerceAtLeast(0)) }
+          _uiState.update {
+            it.copy(sleepTimerSecondsLeft = (it.sleepTimerSecondsLeft - 1).coerceAtLeast(0))
+          }
         }
         controller?.pause()
         _uiState.update { it.copy(sleepTimerMinutes = null, sleepTimerSecondsLeft = 0) }
@@ -691,7 +808,9 @@ class PlayerViewModel(
 
   fun retryCurrentMedia() {
     val mc = controller ?: return
-    _uiState.update { it.copy(errorMessage = null) }
+    _uiState.update {
+      it.copy(errorMessage = null, rawErrorDetails = null, isDecoderError = false)
+    }
     mc.prepare()
     mc.play()
   }

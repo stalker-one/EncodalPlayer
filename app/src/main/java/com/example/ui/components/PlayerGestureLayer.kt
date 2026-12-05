@@ -5,8 +5,11 @@ import android.content.Context
 import android.media.AudioManager
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -22,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -46,13 +50,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.ObsidianBg
 import com.example.util.formatDuration
 import com.example.util.formatSignedDelta
 import kotlin.math.abs
@@ -64,6 +71,12 @@ enum class PlayerGestureMode {
   BRIGHTNESS,
   VOLUME,
   SEEK,
+}
+
+private enum class DoubleTapSide {
+  LEFT,
+  CENTER,
+  RIGHT,
 }
 
 object PlayerGestureMath {
@@ -139,7 +152,7 @@ fun PlayerGestureLayer(
   brightnessGestureEnabled: Boolean,
   volumeGestureEnabled: Boolean,
   seekGestureEnabled: Boolean,
-  currentPositionMs: Long,
+  getCurrentPositionMs: () -> Long,
   durationMs: Long,
   onSingleTap: () -> Unit,
   onSeekBy: (Long) -> Unit,
@@ -158,6 +171,7 @@ fun PlayerGestureLayer(
   var gestureSeekTargetMs by remember { mutableLongStateOf(0L) }
   var gestureSeekDeltaMs by remember { mutableLongStateOf(0L) }
   var doubleTapOverlayText by remember { mutableStateOf<String?>(null) }
+  var doubleTapSide by remember { mutableStateOf(DoubleTapSide.CENTER) }
 
   LaunchedEffect(gestureMode) {
     onGestureActiveChanged(gestureMode != PlayerGestureMode.NONE)
@@ -165,7 +179,7 @@ fun PlayerGestureLayer(
 
   LaunchedEffect(doubleTapOverlayText) {
     if (doubleTapOverlayText != null) {
-      delay(750L)
+      delay(700L)
       doubleTapOverlayText = null
     }
   }
@@ -180,14 +194,21 @@ fun PlayerGestureLayer(
               onTap = { onSingleTap() },
               onDoubleTap = { offset ->
                 if (isLocked) return@detectTapGestures
-                if (offset.x < containerWidthPx * 0.42f) {
-                  onSeekBy(-doubleTapSeekSeconds * 1000L)
-                  doubleTapOverlayText = "-${doubleTapSeekSeconds}s"
-                } else if (offset.x > containerWidthPx * 0.58f) {
-                  onSeekBy(doubleTapSeekSeconds * 1000L)
-                  doubleTapOverlayText = "+${doubleTapSeekSeconds}s"
-                } else {
-                  onTogglePlayPause()
+                when {
+                  offset.x < containerWidthPx * 0.40f -> {
+                    onSeekBy(-doubleTapSeekSeconds * 1000L)
+                    doubleTapSide = DoubleTapSide.LEFT
+                    doubleTapOverlayText = "-${doubleTapSeekSeconds}s"
+                  }
+                  offset.x > containerWidthPx * 0.60f -> {
+                    onSeekBy(doubleTapSeekSeconds * 1000L)
+                    doubleTapSide = DoubleTapSide.RIGHT
+                    doubleTapOverlayText = "+${doubleTapSeekSeconds}s"
+                  }
+                  else -> {
+                    doubleTapSide = DoubleTapSide.CENTER
+                    onTogglePlayPause()
+                  }
                 }
               },
             )
@@ -230,7 +251,7 @@ fun PlayerGestureLayer(
                 volumeRatio = (currentVol.toFloat() / maxVolume.toFloat()).coerceIn(0f, 1f)
                 gestureVolumePercent = volumeRatio
 
-                initialSeekPos = currentPositionMs
+                initialSeekPos = getCurrentPositionMs()
                 gestureSeekTargetMs = initialSeekPos
                 gestureSeekDeltaMs = 0L
               },
@@ -312,95 +333,138 @@ fun PlayerGestureLayer(
           }
     )
 
-    // Gesture HUD Feedback
-    if (gestureMode != PlayerGestureMode.NONE) {
-      val hudAlignment =
-        when (gestureMode) {
-          PlayerGestureMode.BRIGHTNESS -> Alignment.CenterStart
-          PlayerGestureMode.VOLUME -> Alignment.CenterEnd
-          else -> Alignment.Center
+    // Sleek Vertical Edge Rail for Brightness (Left)
+    AnimatedVisibility(
+      visible = gestureMode == PlayerGestureMode.BRIGHTNESS,
+      enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.92f, animationSpec = tween(120)),
+      exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.92f, animationSpec = tween(150)),
+      modifier = Modifier.align(Alignment.CenterStart).padding(start = 24.dp),
+    ) {
+      val icon =
+        when {
+          gestureBrightness < 0.3f -> Icons.Default.BrightnessLow
+          gestureBrightness < 0.7f -> Icons.Default.BrightnessMedium
+          else -> Icons.Default.BrightnessHigh
         }
+      VerticalGestureRail(
+        icon = icon,
+        percent = (gestureBrightness * 100).roundToInt(),
+        progress = gestureBrightness,
+        contentDesc = "Brightness ${(gestureBrightness * 100).roundToInt()}%",
+      )
+    }
+
+    // Sleek Vertical Edge Rail for Volume (Right)
+    AnimatedVisibility(
+      visible = gestureMode == PlayerGestureMode.VOLUME,
+      enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.92f, animationSpec = tween(120)),
+      exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.92f, animationSpec = tween(150)),
+      modifier = Modifier.align(Alignment.CenterEnd).padding(end = 24.dp),
+    ) {
+      val icon =
+        if (gestureVolumePercent <= 0.01f) Icons.AutoMirrored.Filled.VolumeOff
+        else Icons.AutoMirrored.Filled.VolumeUp
+      VerticalGestureRail(
+        icon = icon,
+        percent = (gestureVolumePercent * 100).roundToInt(),
+        progress = gestureVolumePercent,
+        contentDesc = "Volume ${(gestureVolumePercent * 100).roundToInt()}%",
+      )
+    }
+
+    // Crisp Horizontal Seek Preview Pill (Center)
+    AnimatedVisibility(
+      visible = gestureMode == PlayerGestureMode.SEEK,
+      enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.94f, animationSpec = tween(120)),
+      exit = fadeOut(tween(140)),
+      modifier = Modifier.align(Alignment.Center),
+    ) {
       Surface(
-        color = Color.Black.copy(alpha = 0.80f),
-        shape = RoundedCornerShape(18.dp),
+        color = ObsidianBg.copy(alpha = 0.86f),
+        shape = RoundedCornerShape(20.dp),
         modifier =
-          Modifier.align(hudAlignment)
-            .padding(horizontal = 24.dp)
-            .border(1.dp, ElectricCyan.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+          Modifier.border(1.dp, ElectricCyan.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
             .testTag("player_gesture_hud"),
       ) {
-        when (gestureMode) {
-          PlayerGestureMode.BRIGHTNESS -> {
-            val icon =
-              when {
-                gestureBrightness < 0.3f -> Icons.Default.BrightnessLow
-                gestureBrightness < 0.7f -> Icons.Default.BrightnessMedium
-                else -> Icons.Default.BrightnessHigh
-              }
-            GestureMeterContent(
-              icon = icon,
-              label = "Brightness ${(gestureBrightness * 100).roundToInt()}%",
-              progress = gestureBrightness,
-            )
-          }
-          PlayerGestureMode.VOLUME -> {
-            val icon =
-              if (gestureVolumePercent <= 0.01f) Icons.AutoMirrored.Filled.VolumeOff
-              else Icons.AutoMirrored.Filled.VolumeUp
-            GestureMeterContent(
-              icon = icon,
-              label = "Volume ${(gestureVolumePercent * 100).roundToInt()}%",
-              progress = gestureVolumePercent,
-            )
-          }
-          PlayerGestureMode.SEEK -> {
-            Column(
-              modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
+        Column(
+          modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp).width(196.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Text(
+            text = formatDuration(gestureSeekTargetMs),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+          )
+          Text(
+            text = formatSignedDelta(gestureSeekDeltaMs),
+            style = MaterialTheme.typography.labelLarge,
+            color = ElectricCyan,
+          )
+          if (durationMs > 0L) {
+            val ratio = (gestureSeekTargetMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+            Box(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .height(4.dp)
+                  .clip(RoundedCornerShape(2.dp))
+                  .background(Color.White.copy(alpha = 0.2f)),
             ) {
-              Text(
-                text = formatDuration(gestureSeekTargetMs),
-                style = MaterialTheme.typography.headlineSmall,
-                color = ElectricCyan,
-              )
-              Text(
-                text = formatSignedDelta(gestureSeekDeltaMs),
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
+              Box(
+                modifier =
+                  Modifier.fillMaxWidth(ratio)
+                    .fillMaxHeight()
+                    .background(ElectricCyan),
               )
             }
           }
-          PlayerGestureMode.NONE -> {}
         }
       }
     }
 
-    // Double-Tap Burst Pill
+    // Directional Double-Tap Burst Feedback
+    val burstAlign =
+      when (doubleTapSide) {
+        DoubleTapSide.LEFT -> Alignment.CenterStart
+        DoubleTapSide.RIGHT -> Alignment.CenterEnd
+        DoubleTapSide.CENTER -> Alignment.Center
+      }
     AnimatedVisibility(
       visible = doubleTapOverlayText != null,
-      enter = fadeIn(),
-      exit = fadeOut(),
-      modifier = Modifier.align(Alignment.Center),
+      enter = fadeIn(tween(100)) + scaleIn(initialScale = 0.85f, animationSpec = tween(140)),
+      exit = fadeOut(tween(180)),
+      modifier = Modifier.align(burstAlign).padding(horizontal = 42.dp),
     ) {
       Surface(
-        color = Color.Black.copy(alpha = 0.78f),
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.border(1.dp, ElectricCyan, RoundedCornerShape(16.dp)),
+        color = ObsidianBg.copy(alpha = 0.82f),
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.border(1.dp, ElectricCyan.copy(alpha = 0.65f), RoundedCornerShape(24.dp)),
       ) {
         Row(
-          modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+          modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           val isForward = doubleTapOverlayText?.startsWith("+") == true
-          Icon(
-            imageVector = if (isForward) Icons.Default.FastForward else Icons.Default.FastRewind,
-            contentDescription = null,
-            tint = ElectricCyan,
-          )
+          Box(
+            modifier =
+              Modifier.size(32.dp)
+                .clip(CircleShape)
+                .background(ElectricCyan.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = if (isForward) Icons.Default.FastForward else Icons.Default.FastRewind,
+              contentDescription = null,
+              tint = ElectricCyan,
+              modifier = Modifier.size(18.dp),
+            )
+          }
           Text(
             text = doubleTapOverlayText ?: "",
             style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
             color = Color.White,
           )
         }
@@ -422,30 +486,55 @@ private fun resolveInitialWindowBrightness(activity: Activity?, context: Context
 }
 
 @Composable
-private fun GestureMeterContent(
+private fun VerticalGestureRail(
   icon: ImageVector,
-  label: String,
+  percent: Int,
   progress: Float,
+  contentDesc: String,
 ) {
-  Column(
-    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp).width(148.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(8.dp),
+  Surface(
+    color = ObsidianBg.copy(alpha = 0.84f),
+    shape = RoundedCornerShape(26.dp),
+    modifier =
+      Modifier.border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(26.dp))
+        .testTag("player_gesture_hud"),
   ) {
-    Icon(icon, contentDescription = label, tint = ElectricCyan, modifier = Modifier.size(28.dp))
-    Text(label, style = MaterialTheme.typography.titleSmall, color = Color.White)
-    Box(
-      modifier =
-        Modifier.fillMaxWidth()
-          .height(6.dp)
-          .clip(RoundedCornerShape(3.dp))
-          .background(Color.White.copy(alpha = 0.22f)),
+    Column(
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+      Text(
+        text = "$percent%",
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        color = Color.White,
+      )
       Box(
         modifier =
-          Modifier.fillMaxWidth(progress.coerceIn(0f, 1f))
-            .fillMaxHeight()
-            .background(ElectricCyan),
+          Modifier.width(8.dp)
+            .height(126.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(Color.White.copy(alpha = 0.18f)),
+        contentAlignment = Alignment.BottomCenter,
+      ) {
+        Box(
+          modifier =
+            Modifier.fillMaxWidth()
+              .fillMaxHeight(progress.coerceIn(0.04f, 1f))
+              .clip(RoundedCornerShape(4.dp))
+              .background(
+                Brush.verticalGradient(
+                  colors = listOf(Color(0xFF38BDF8), ElectricCyan),
+                )
+              ),
+        )
+      }
+      Icon(
+        imageVector = icon,
+        contentDescription = contentDesc,
+        tint = ElectricCyan,
+        modifier = Modifier.size(22.dp),
       )
     }
   }
