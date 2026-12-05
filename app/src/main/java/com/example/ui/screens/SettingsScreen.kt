@@ -217,7 +217,7 @@ fun SettingsScreen(
           }
         }
         Text(
-          "Switches active hardware or SW+ (FFmpeg) decoder immediately during playback.",
+          "Takes effect the next time playback starts.",
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
