@@ -1,0 +1,119 @@
+package com.example.util
+
+import com.example.BuildConfig
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+sealed interface UpdateCheckResult {
+  data object Idle : UpdateCheckResult
+  data object Checking : UpdateCheckResult
+  data class UpToDate(val currentVersion: String, val latestTag: String, val releaseUrl: String) :
+    UpdateCheckResult
+
+  data class UpdateAvailable(
+    val currentVersion: String,
+    val latestTag: String,
+    val releaseTitle: String,
+    val releaseNotes: String,
+    val releaseUrl: String,
+    val apkDownloadUrl: String?,
+  ) : UpdateCheckResult
+
+  data class Error(val message: String) : UpdateCheckResult
+}
+
+object GitHubUpdateChecker {
+  suspend fun checkLatestRelease(repoSlug: String): UpdateCheckResult =
+    withContext(Dispatchers.IO) {
+      val cleanSlug = repoSlug.trim().removePrefix("https://github.com/").trim('/')
+      if (!cleanSlug.contains("/")) {
+        return@withContext UpdateCheckResult.Error("Enter repository as owner/repo")
+      }
+
+      var connection: HttpURLConnection? = null
+      try {
+        val url = URL("https://api.github.com/repos/$cleanSlug/releases/latest")
+        connection =
+          (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "EncodalPlayer-Android/${BuildConfig.VERSION_NAME}")
+          }
+
+        val status = connection.responseCode
+        if (status == 404) {
+          return@withContext UpdateCheckResult.Error(
+            "No published releases found yet on github.com/$cleanSlug"
+          )
+        }
+        if (status !in 200..299) {
+          return@withContext UpdateCheckResult.Error("GitHub API returned HTTP $status")
+        }
+
+        val body = connection.inputStream.bufferedReader().use { it.readText() }
+        val json = JSONObject(body)
+        val tagName = json.optString("tag_name", "")
+        val releaseName = json.optString("name", tagName).ifBlank { tagName }
+        val releaseNotes = json.optString("body", "")
+        val htmlUrl =
+          json.optString("html_url", "https://github.com/$cleanSlug/releases/latest")
+
+        var apkUrl: String? = null
+        val assets = json.optJSONArray("assets")
+        if (assets != null) {
+          for (i in 0 until assets.length()) {
+            val asset = assets.optJSONObject(i) ?: continue
+            val downloadUrl = asset.optString("browser_download_url", "")
+            if (downloadUrl.endsWith(".apk", ignoreCase = true)) {
+              apkUrl = downloadUrl
+              break
+            }
+          }
+        }
+
+        val remoteBuild = parseBuildNumber(tagName)
+        val currentBuild = BuildConfig.VERSION_CODE
+        val currentVer = "v${BuildConfig.VERSION_NAME} (Build $currentBuild)"
+
+        if (remoteBuild != null && remoteBuild > currentBuild) {
+          UpdateCheckResult.UpdateAvailable(
+            currentVersion = currentVer,
+            latestTag = tagName,
+            releaseTitle = releaseName,
+            releaseNotes = releaseNotes,
+            releaseUrl = htmlUrl,
+            apkDownloadUrl = apkUrl,
+          )
+        } else if (remoteBuild == null && tagName.isNotBlank() && tagName != "v${BuildConfig.VERSION_NAME}") {
+          UpdateCheckResult.UpdateAvailable(
+            currentVersion = currentVer,
+            latestTag = tagName,
+            releaseTitle = releaseName,
+            releaseNotes = releaseNotes,
+            releaseUrl = htmlUrl,
+            apkDownloadUrl = apkUrl,
+          )
+        } else {
+          UpdateCheckResult.UpToDate(
+            currentVersion = currentVer,
+            latestTag = tagName.ifBlank { currentVer },
+            releaseUrl = htmlUrl,
+          )
+        }
+      } catch (e: Exception) {
+        UpdateCheckResult.Error(e.localizedMessage ?: "Failed to reach GitHub Releases")
+      } finally {
+        connection?.disconnect()
+      }
+    }
+
+  internal fun parseBuildNumber(tagName: String): Int? {
+    val match = Regex("(\\d+)$").find(tagName.trim()) ?: return null
+    return match.groupValues[1].toIntOrNull()
+  }
+}
