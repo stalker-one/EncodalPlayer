@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -30,6 +31,18 @@ enum class DecoderMode(val label: String) {
   SW("SW Decoder"),
 }
 
+enum class ThemeMode(val label: String) {
+  ADAPTIVE("Adaptive"),
+  LIGHT("Light Theme"),
+  DARK("Dark Theme"),
+}
+
+enum class ListViewMode(val label: String) {
+  ALL_FOLDERS("All folders"),
+  FILES("Files"),
+  FOLDERS("Folders"),
+}
+
 data class PlayerSettings(
   val doubleTapSeekSeconds: Int = 10,
   val defaultPlaybackSpeed: Float = 1.0f,
@@ -46,6 +59,30 @@ data class PlayerSettings(
   val githubRepo: String = "stalker-one/EncodalPlayer",
   val onboardingShown: Boolean = false,
   val decoderMode: DecoderMode = DecoderMode.HW_PLUS,
+  // Appearance (App Theme screen)
+  val themeMode: ThemeMode = ThemeMode.ADAPTIVE,
+  /** ARGB accent colour, or 0 to use the built-in palette. */
+  val accentColor: Long = 0L,
+  // List / view options dialog
+  val listViewMode: ListViewMode = ListViewMode.ALL_FOLDERS,
+  val showLengthOnThumbnail: Boolean = true,
+  val showHiddenFiles: Boolean = false,
+  val recognizeNoMedia: Boolean = false,
+  val fieldShowSize: Boolean = true,
+  val fieldShowResolution: Boolean = true,
+  val fieldShowNewTag: Boolean = true,
+  // Audio
+  val skipSilence: Boolean = false,
+  // Library view state that must survive an app restart
+  val uiSort: String = "",
+  val uiSortAscending: Boolean? = null,
+  val uiFilter: String = "",
+  val uiGridMode: Boolean = false,
+  val uiFoldersView: Boolean = true,
+  // Me page features
+  val privatePin: String = "",
+  val autoPip: Boolean = true,
+  val popupResizeSeconds: Int = 0,
 ) {
   companion object {
     val Default =
@@ -87,6 +124,23 @@ class PlayerPreferences(private val context: Context) {
     val GITHUB_REPO = stringPreferencesKey("github_repo")
     val ONBOARDING_SHOWN = booleanPreferencesKey("onboarding_shown")
     val DECODER_MODE = stringPreferencesKey("decoder_mode")
+    val THEME_MODE = stringPreferencesKey("theme_mode")
+    val ACCENT_COLOR = longPreferencesKey("accent_color")
+    val LIST_VIEW_MODE = stringPreferencesKey("list_view_mode")
+    val SHOW_LENGTH_ON_THUMB = booleanPreferencesKey("show_length_on_thumbnail")
+    val SHOW_HIDDEN = booleanPreferencesKey("show_hidden_files")
+    val RECOGNIZE_NOMEDIA = booleanPreferencesKey("recognize_nomedia")
+    val FIELD_SIZE = booleanPreferencesKey("field_size")
+    val FIELD_RESOLUTION = booleanPreferencesKey("field_resolution")
+    val FIELD_NEW_TAG = booleanPreferencesKey("field_new_tag")
+    val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
+    val UI_SORT = stringPreferencesKey("ui_sort")
+    val UI_SORT_ASC = booleanPreferencesKey("ui_sort_asc")
+    val UI_FILTER = stringPreferencesKey("ui_filter")
+    val UI_GRID = booleanPreferencesKey("ui_grid")
+    val UI_FOLDERS_VIEW = booleanPreferencesKey("ui_folders_view")
+    val PRIVATE_PIN = stringPreferencesKey("private_pin")
+    val AUTO_PIP = booleanPreferencesKey("auto_pip")
   }
 
   val settingsFlow: Flow<PlayerSettings> =
@@ -112,8 +166,62 @@ class PlayerPreferences(private val context: Context) {
         decoderMode =
           DecoderMode.entries.firstOrNull { it.name == prefs[Keys.DECODER_MODE] }
             ?: DecoderMode.HW_PLUS,
+        // No stored choice yet: follow the system (Adaptive), but honour an older dark/light toggle.
+        themeMode =
+          ThemeMode.entries.firstOrNull { it.name == prefs[Keys.THEME_MODE] }
+            ?: prefs[Keys.USE_DARK_THEME]?.let { if (it) ThemeMode.DARK else ThemeMode.LIGHT }
+            ?: ThemeMode.ADAPTIVE,
+        accentColor = prefs[Keys.ACCENT_COLOR] ?: 0L,
+        listViewMode =
+          ListViewMode.entries.firstOrNull { it.name == prefs[Keys.LIST_VIEW_MODE] }
+            ?: ListViewMode.ALL_FOLDERS,
+        showLengthOnThumbnail = prefs[Keys.SHOW_LENGTH_ON_THUMB] ?: true,
+        showHiddenFiles = prefs[Keys.SHOW_HIDDEN] ?: false,
+        recognizeNoMedia = prefs[Keys.RECOGNIZE_NOMEDIA] ?: false,
+        fieldShowSize = prefs[Keys.FIELD_SIZE] ?: true,
+        fieldShowResolution = prefs[Keys.FIELD_RESOLUTION] ?: true,
+        fieldShowNewTag = prefs[Keys.FIELD_NEW_TAG] ?: true,
+        skipSilence = prefs[Keys.SKIP_SILENCE] ?: false,
+        uiSort = prefs[Keys.UI_SORT] ?: "",
+        uiSortAscending = prefs[Keys.UI_SORT_ASC],
+        uiFilter = prefs[Keys.UI_FILTER] ?: "",
+        uiGridMode = prefs[Keys.UI_GRID] ?: false,
+        uiFoldersView = prefs[Keys.UI_FOLDERS_VIEW] ?: true,
+        privatePin = prefs[Keys.PRIVATE_PIN] ?: "",
+        autoPip = prefs[Keys.AUTO_PIP] ?: true,
       )
     }
+
+  suspend fun setUiSort(sortName: String, ascending: Boolean) {
+    context.playerDataStore.edit {
+      it[Keys.UI_SORT] = sortName
+      it[Keys.UI_SORT_ASC] = ascending
+    }
+  }
+
+  suspend fun setUiAscending(ascending: Boolean) {
+    context.playerDataStore.edit { it[Keys.UI_SORT_ASC] = ascending }
+  }
+
+  suspend fun setUiFilter(filterName: String) {
+    context.playerDataStore.edit { it[Keys.UI_FILTER] = filterName }
+  }
+
+  suspend fun setUiGridMode(grid: Boolean) {
+    context.playerDataStore.edit { it[Keys.UI_GRID] = grid }
+  }
+
+  suspend fun setUiFoldersView(folders: Boolean) {
+    context.playerDataStore.edit { it[Keys.UI_FOLDERS_VIEW] = folders }
+  }
+
+  suspend fun setPrivatePin(pin: String) {
+    context.playerDataStore.edit { it[Keys.PRIVATE_PIN] = pin }
+  }
+
+  suspend fun setAutoPip(enabled: Boolean) {
+    context.playerDataStore.edit { it[Keys.AUTO_PIP] = enabled }
+  }
 
   suspend fun updateDoubleTapSeek(seconds: Int) {
     context.playerDataStore.edit { it[Keys.DOUBLE_TAP_SEEK] = seconds }
@@ -156,7 +264,10 @@ class PlayerPreferences(private val context: Context) {
   }
 
   suspend fun setUseDarkTheme(dark: Boolean) {
-    context.playerDataStore.edit { it[Keys.USE_DARK_THEME] = dark }
+    context.playerDataStore.edit {
+      it[Keys.USE_DARK_THEME] = dark
+      it[Keys.THEME_MODE] = (if (dark) ThemeMode.DARK else ThemeMode.LIGHT).name
+    }
   }
 
   suspend fun addLinkedFolderUri(uri: String) {
@@ -183,5 +294,41 @@ class PlayerPreferences(private val context: Context) {
 
   suspend fun setDecoderMode(mode: DecoderMode) {
     context.playerDataStore.edit { it[Keys.DECODER_MODE] = mode.name }
+  }
+
+  suspend fun setThemeChoice(mode: ThemeMode, accent: Long) {
+    context.playerDataStore.edit {
+      it[Keys.THEME_MODE] = mode.name
+      it[Keys.ACCENT_COLOR] = accent
+      it[Keys.USE_DARK_THEME] = mode == ThemeMode.DARK
+    }
+  }
+
+  suspend fun setListViewMode(mode: ListViewMode) {
+    context.playerDataStore.edit { it[Keys.LIST_VIEW_MODE] = mode.name }
+  }
+
+  suspend fun setShowLengthOnThumbnail(enabled: Boolean) {
+    context.playerDataStore.edit { it[Keys.SHOW_LENGTH_ON_THUMB] = enabled }
+  }
+
+  suspend fun setShowHiddenFiles(enabled: Boolean) {
+    context.playerDataStore.edit { it[Keys.SHOW_HIDDEN] = enabled }
+  }
+
+  suspend fun setRecognizeNoMedia(enabled: Boolean) {
+    context.playerDataStore.edit { it[Keys.RECOGNIZE_NOMEDIA] = enabled }
+  }
+
+  suspend fun setFieldVisibility(size: Boolean, resolution: Boolean, newTag: Boolean) {
+    context.playerDataStore.edit {
+      it[Keys.FIELD_SIZE] = size
+      it[Keys.FIELD_RESOLUTION] = resolution
+      it[Keys.FIELD_NEW_TAG] = newTag
+    }
+  }
+
+  suspend fun setSkipSilence(enabled: Boolean) {
+    context.playerDataStore.edit { it[Keys.SKIP_SILENCE] = enabled }
   }
 }

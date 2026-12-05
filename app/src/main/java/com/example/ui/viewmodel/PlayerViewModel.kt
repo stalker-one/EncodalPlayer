@@ -62,6 +62,10 @@ data class PlayerUiState(
   val bufferedPositionMs: Long = 0L,
   val playbackSpeed: Float = 1.0f,
   val repeatMode: Int = Player.REPEAT_MODE_OFF,
+  val shuffleEnabled: Boolean = false,
+  /** A–B repeat: both set = looping that span; only A set = waiting for B. */
+  val abLoopStartMs: Long? = null,
+  val abLoopEndMs: Long? = null,
   val aspectMode: AspectMode = AspectMode.FIT,
   val isLocked: Boolean = false,
   val isLandscape: Boolean = false,
@@ -86,6 +90,16 @@ data class PlayerUiState(
   val statusToast: String? = null,
 )
 
+/**
+ * Playback progress lives in its own flow so the 4x/second position tick only recomposes the seek
+ * bar, not the whole player screen (the main source of UI lag during playback).
+ */
+data class PlaybackPosition(
+  val positionMs: Long = 0L,
+  val durationMs: Long = 0L,
+  val bufferedMs: Long = 0L,
+)
+
 @OptIn(UnstableApi::class)
 class PlayerViewModel(
   private val application: Application,
@@ -98,6 +112,12 @@ class PlayerViewModel(
 
   private val _playerFlow = MutableStateFlow<Player?>(null)
   val playerFlow: StateFlow<Player?> = _playerFlow.asStateFlow()
+
+  private val _position = MutableStateFlow(PlaybackPosition())
+  val positionFlow: StateFlow<PlaybackPosition> = _position.asStateFlow()
+
+  /** Bumped on every loadPlayback so a slow queue build never overwrites a newer request. */
+  private var loadGeneration = 0
 
   private var controllerFuture: ListenableFuture<MediaController>? = null
   private var controller: MediaController? = null
@@ -174,6 +194,10 @@ class PlayerViewModel(
         _uiState.update { it.copy(repeatMode = repeatMode) }
       }
 
+      override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+        _uiState.update { it.copy(shuffleEnabled = shuffleModeEnabled) }
+      }
+
       override fun onPlayerError(error: PlaybackException) {
         _uiState.update {
           it.copy(
@@ -188,6 +212,8 @@ class PlayerViewModel(
     observePreferences()
     observeDecoderAndAudioSession()
     startProgressTicker()
+    // Pre-warm: bind to the playback service at app start so the first play has no cold-start wait.
+    ensureControllerConnected()
   }
 
   private fun ensureControllerConnected() {
@@ -262,20 +288,15 @@ class PlayerViewModel(
           val pos = mc.currentPosition.coerceAtLeast(0L)
           val dur = mc.duration.coerceAtLeast(0L)
           val buf = mc.bufferedPosition.coerceAtLeast(0L)
-          val playing = mc.isPlaying
-          val cur = _uiState.value
-          if (cur.currentPositionMs != pos || cur.durationMs != dur || cur.bufferedPositionMs != buf || cur.isPlaying != playing) {
-            _uiState.update {
-              it.copy(
-                currentPositionMs = pos,
-                durationMs = dur,
-                bufferedPositionMs = buf,
-                isPlaying = playing,
-              )
-            }
+          val loopEnd = _uiState.value.abLoopEndMs
+          val loopStart = _uiState.value.abLoopStartMs
+          if (loopEnd != null && loopStart != null && pos >= loopEnd) {
+            mc.seekTo(loopStart)
           }
+          val next = PlaybackPosition(pos, dur, buf)
+          if (_position.value != next) _position.value = next
           tickCount++
-          if (tickCount % 16 == 0 && playing) {
+          if (tickCount % 16 == 0 && mc.isPlaying) {
             persistCurrentProgress()
           }
         }
@@ -288,21 +309,68 @@ class PlayerViewModel(
     titleHint: String?,
     playlistId: Long,
   ) {
+    val generation = ++loadGeneration
     viewModelScope.launch {
       val settings = preferences.settingsFlow.first()
-      val allMedia = repository.allMedia.first()
       val targetEntry =
         when {
           mediaId > 0L -> repository.getMediaById(mediaId)
           !directUri.isNullOrBlank() -> repository.ensureDirectUriEntry(directUri, titleHint)
           else -> null
         }
+      if (generation != loadGeneration) return@launch
 
       if (targetEntry == null) {
         _uiState.update { it.copy(errorMessage = "Media item could not be loaded.") }
         return@launch
       }
 
+      val resumePos =
+        if (settings.resumePlayback && targetEntry.lastPositionMs > 2000L &&
+            (targetEntry.durationMs <= 0L || targetEntry.lastPositionMs < targetEntry.durationMs - 4000L)) {
+          targetEntry.lastPositionMs
+        } else {
+          0L
+        }
+
+      // Step 1: show the target and start playing right away with a single-item queue. Building
+      // the full queue touches the whole library table, which used to delay the first frame.
+      _uiState.update {
+        it.copy(
+          queue = listOf(targetEntry),
+          currentIndex = 0,
+          currentEntry = targetEntry,
+          aspectMode = settings.defaultAspectMode,
+          playbackSpeed = settings.defaultPlaybackSpeed,
+          errorMessage = null,
+          showControls = true,
+          abLoopStartMs = null,
+          abLoopEndMs = null,
+        )
+      }
+      _position.value = PlaybackPosition(resumePos, targetEntry.durationMs.coerceAtLeast(0L), 0L)
+
+      val startPlayback: (MediaController) -> Unit = { mc ->
+        mc.setMediaItems(listOf(buildMediaItem(targetEntry)), 0, resumePos)
+        mc.setPlaybackSpeed(settings.defaultPlaybackSpeed)
+        mc.prepare()
+        mc.play()
+        if (resumePos > 0L) {
+          showToast("Resumed from ${com.example.util.formatDuration(resumePos)}")
+        }
+      }
+
+      val mc0 = controller
+      if (mc0 != null) {
+        startPlayback(mc0)
+      } else {
+        pendingLoadRequest = { controller?.let(startPlayback) }
+        ensureControllerConnected()
+      }
+
+      // Step 2: build the real queue in the background, then splice the siblings in around the
+      // item that is already playing (no restart, no rebuffer).
+      val allMedia = repository.allMedia.first()
       val queueList: List<MediaEntryEntity> =
         if (playlistId > 0L) {
           val playlists = repository.playlistsWithItems.first()
@@ -314,47 +382,27 @@ class PlayerViewModel(
             else allMedia.filter { it.folderName == targetEntry.folderName }
           if (sameGroup.any { it.id == targetEntry.id }) sameGroup else listOf(targetEntry)
         }
-
+      if (generation != loadGeneration || queueList.size <= 1) return@launch
       val startIndex = queueList.indexOfFirst { it.id == targetEntry.id }.coerceAtLeast(0)
 
-      _uiState.update {
-        it.copy(
-          queue = queueList,
-          currentIndex = startIndex,
-          currentEntry = targetEntry,
-          aspectMode = settings.defaultAspectMode,
-          playbackSpeed = settings.defaultPlaybackSpeed,
-          errorMessage = null,
-          showControls = true,
-        )
-      }
-
-      val applyToController = {
-        val mc = controller
-        if (mc != null) {
-          val mediaItems = queueList.map { buildMediaItem(it) }
-          val resumePos =
-            if (settings.resumePlayback && targetEntry.lastPositionMs > 2000L &&
-                (targetEntry.durationMs <= 0L || targetEntry.lastPositionMs < targetEntry.durationMs - 4000L)) {
-              targetEntry.lastPositionMs
-            } else {
-              0L
-            }
-          mc.setMediaItems(mediaItems, startIndex, resumePos)
-          mc.setPlaybackSpeed(settings.defaultPlaybackSpeed)
-          mc.prepare()
-          mc.play()
-          if (resumePos > 0L) {
-            showToast("Resumed from ${com.example.util.formatDuration(resumePos)}")
-          }
+      val splice: (MediaController) -> Unit = { mc ->
+        if (generation == loadGeneration && mc.mediaItemCount == 1) {
+          val before = queueList.take(startIndex).map { buildMediaItem(it) }
+          val after = queueList.drop(startIndex + 1).map { buildMediaItem(it) }
+          _uiState.update { it.copy(queue = queueList, currentIndex = startIndex) }
+          if (before.isNotEmpty()) mc.addMediaItems(0, before)
+          if (after.isNotEmpty()) mc.addMediaItems(after)
         }
       }
-
-      if (controller != null) {
-        applyToController()
+      val mc1 = controller
+      if (mc1 != null) {
+        splice(mc1)
       } else {
-        pendingLoadRequest = applyToController
-        ensureControllerConnected()
+        val previous = pendingLoadRequest
+        pendingLoadRequest = {
+          previous?.invoke()
+          controller?.let(splice)
+        }
       }
     }
   }
@@ -535,14 +583,14 @@ class PlayerViewModel(
     val mc = controller ?: return
     val clamped = positionMs.coerceIn(0L, mc.duration.coerceAtLeast(0L))
     mc.seekTo(clamped)
-    _uiState.update { it.copy(currentPositionMs = clamped) }
+    _position.update { it.copy(positionMs = clamped) }
   }
 
   fun seekBy(deltaMs: Long) {
     val mc = controller ?: return
     val target = (mc.currentPosition + deltaMs).coerceIn(0L, mc.duration.coerceAtLeast(0L))
     mc.seekTo(target)
-    _uiState.update { it.copy(currentPositionMs = target) }
+    _position.update { it.copy(positionMs = target) }
   }
 
   fun playNext() {
@@ -586,6 +634,38 @@ class PlayerViewModel(
     val next = all[(all.indexOf(_uiState.value.aspectMode) + 1) % all.size]
     _uiState.update { it.copy(aspectMode = next) }
     showToast("Aspect: ${next.label}")
+  }
+
+  fun toggleShuffle() {
+    val mc = controller ?: return
+    mc.shuffleModeEnabled = !mc.shuffleModeEnabled
+    showToast(if (mc.shuffleModeEnabled) "Shuffle on" else "Shuffle off")
+  }
+
+  /** First tap marks A, second marks B and starts looping, third clears the loop. */
+  fun cycleAbLoop() {
+    val mc = controller ?: return
+    val cur = _uiState.value
+    when {
+      cur.abLoopStartMs == null -> {
+        _uiState.update { it.copy(abLoopStartMs = mc.currentPosition, abLoopEndMs = null) }
+        showToast("A set")
+      }
+      cur.abLoopEndMs == null -> {
+        val a = cur.abLoopStartMs
+        val b = mc.currentPosition
+        if (b > a + 500L) {
+          _uiState.update { it.copy(abLoopEndMs = b) }
+          showToast("Looping A–B")
+        } else {
+          showToast("Pick B later than A")
+        }
+      }
+      else -> {
+        _uiState.update { it.copy(abLoopStartMs = null, abLoopEndMs = null) }
+        showToast("A–B loop off")
+      }
+    }
   }
 
   fun cycleRepeatMode() {

@@ -11,7 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
-data class Peer(val host: String, val port: Int, val name: String)
+/** A nearby receiver. [pin] is announced by the receiver itself so the sender never types it. */
+data class Peer(val host: String, val port: Int, val name: String, val pin: String = "")
 
 /** Finds Encodal receivers on the same Wi-Fi network or hotspot using a UDP broadcast. */
 object PeerDiscovery {
@@ -46,11 +47,14 @@ object PeerDiscovery {
           } catch (_: SocketTimeoutException) {
             continue
           }
-          val parts = String(packet.data, 0, packet.length, Charsets.UTF_8).split('|', limit = 3)
-          if (parts.size == 3 && parts[0] == TransferProtocol.DISCOVERY_REPLY_PREFIX) {
+          // Reply: PREFIX|port|pin|name (older builds sent PREFIX|port|name without a PIN).
+          val parts = String(packet.data, 0, packet.length, Charsets.UTF_8).split('|', limit = 4)
+          if (parts.size >= 3 && parts[0] == TransferProtocol.DISCOVERY_REPLY_PREFIX) {
             val port = parts[1].toIntOrNull() ?: continue
             val host = packet.address.hostAddress ?: continue
-            found["$host:$port"] = Peer(host, port, parts[2].ifBlank { host })
+            val pin = if (parts.size == 4) parts[2] else ""
+            val name = if (parts.size == 4) parts[3] else parts[2]
+            found["$host:$port"] = Peer(host, port, name.ifBlank { host }, pin)
           }
         }
       } finally {

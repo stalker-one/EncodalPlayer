@@ -267,7 +267,7 @@ fun PlayerScreen(
       brightnessGestureEnabled = uiState.settings.brightnessGestureEnabled,
       volumeGestureEnabled = uiState.settings.volumeGestureEnabled,
       seekGestureEnabled = uiState.settings.seekGestureEnabled,
-      currentPositionMs = uiState.currentPositionMs,
+      currentPositionProvider = { viewModel.positionFlow.value.positionMs },
       durationMs = uiState.durationMs,
       onSingleTap = {
         if (uiState.isLocked) {
@@ -632,52 +632,22 @@ fun PlayerScreen(
               .windowInsetsPadding(WindowInsets.safeDrawing)
               .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
-          val totalMs = uiState.durationMs.coerceAtLeast(1L)
-          val displayedPos = if (isScrubbing) scrubPositionMs else uiState.currentPositionMs
-
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-              text = formatDuration(displayedPos),
-              style = MaterialTheme.typography.labelMedium,
-              color = Color.White,
-            )
-            Slider(
-              value = displayedPos.toFloat().coerceIn(0f, totalMs.toFloat()),
-              onValueChange = {
-                isScrubbing = true
-                scrubPositionMs = it.toLong()
-              },
-              onValueChangeFinished = {
-                viewModel.seekTo(scrubPositionMs)
-                isScrubbing = false
-              },
-              valueRange = 0f..totalMs.toFloat(),
-              colors =
-                SliderDefaults.colors(
-                  thumbColor = ElectricCyan,
-                  activeTrackColor = ElectricCyan,
-                  inactiveTrackColor = Color.White.copy(alpha = 0.25f),
-                ),
-              modifier = Modifier.weight(1f).padding(horizontal = 10.dp).testTag("player_seekbar"),
-            )
-            Text(
-              text =
-                if (uiState.showRemainingTime && uiState.durationMs > 0L) {
-                  "-${formatDuration((uiState.durationMs - displayedPos).coerceAtLeast(0L))}"
-                } else {
-                  formatDuration(uiState.durationMs)
-                },
-              style = MaterialTheme.typography.labelMedium,
-              color = Color.White,
-              modifier =
-                Modifier.clip(RoundedCornerShape(6.dp))
-                  .clickable { viewModel.toggleRemainingTime() }
-                  .padding(4.dp),
-            )
-          }
+          SeekBarRow(
+            positionFlow = viewModel.positionFlow,
+            fallbackDurationMs = uiState.durationMs,
+            showRemaining = uiState.showRemainingTime,
+            isScrubbing = isScrubbing,
+            scrubPositionMs = scrubPositionMs,
+            onScrub = {
+              isScrubbing = true
+              scrubPositionMs = it
+            },
+            onScrubFinished = {
+              viewModel.seekTo(scrubPositionMs)
+              isScrubbing = false
+            },
+            onToggleRemaining = { viewModel.toggleRemainingTime() },
+          )
 
           Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -855,5 +825,59 @@ private fun enterPip(activity: Activity) {
     val params =
       PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
     activity.enterPictureInPictureMode(params)
+  }
+}
+
+/** Isolated so the per-tick position updates recompose only this row, not the whole screen. */
+@Composable
+private fun SeekBarRow(
+  positionFlow: kotlinx.coroutines.flow.StateFlow<com.example.ui.viewmodel.PlaybackPosition>,
+  fallbackDurationMs: Long,
+  showRemaining: Boolean,
+  isScrubbing: Boolean,
+  scrubPositionMs: Long,
+  onScrub: (Long) -> Unit,
+  onScrubFinished: () -> Unit,
+  onToggleRemaining: () -> Unit,
+) {
+  val position by positionFlow.collectAsStateWithLifecycle()
+  val durationMs = if (position.durationMs > 0L) position.durationMs else fallbackDurationMs
+  val totalMs = durationMs.coerceAtLeast(1L)
+  val displayedPos = if (isScrubbing) scrubPositionMs else position.positionMs
+
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+      text = formatDuration(displayedPos),
+      style = MaterialTheme.typography.labelMedium,
+      color = Color.White,
+    )
+    Slider(
+      value = displayedPos.toFloat().coerceIn(0f, totalMs.toFloat()),
+      onValueChange = { onScrub(it.toLong()) },
+      onValueChangeFinished = onScrubFinished,
+      valueRange = 0f..totalMs.toFloat(),
+      colors =
+        SliderDefaults.colors(
+          thumbColor = ElectricCyan,
+          activeTrackColor = ElectricCyan,
+          inactiveTrackColor = Color.White.copy(alpha = 0.25f),
+        ),
+      modifier = Modifier.weight(1f).padding(horizontal = 10.dp).testTag("player_seekbar"),
+    )
+    Text(
+      text =
+        if (showRemaining && durationMs > 0L) {
+          "-${formatDuration((durationMs - displayedPos).coerceAtLeast(0L))}"
+        } else {
+          formatDuration(durationMs)
+        },
+      style = MaterialTheme.typography.labelMedium,
+      color = Color.White,
+      modifier =
+        Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onToggleRemaining).padding(4.dp),
+    )
   }
 }

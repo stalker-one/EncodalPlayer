@@ -10,6 +10,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.session.MediaSession
@@ -53,18 +54,14 @@ class PlaybackService : MediaSessionService() {
   override fun onCreate() {
     super.onCreate()
     // Decoder preference is read once when the playback service starts (cheap DataStore read).
-    val decoderMode =
+    val startupSettings =
       runCatching {
           runBlocking {
-            (application as EncodalApplication)
-              .container
-              .playerPreferences
-              .settingsFlow
-              .first()
-              .decoderMode
+            (application as EncodalApplication).container.playerPreferences.settingsFlow.first()
           }
         }
-        .getOrDefault(DecoderMode.HW_PLUS)
+        .getOrNull()
+    val decoderMode = startupSettings?.decoderMode ?: DecoderMode.HW_PLUS
 
     val codecSelector =
       MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
@@ -113,6 +110,11 @@ class PlaybackService : MediaSessionService() {
         .setAudioAttributes(audioAttributes, true)
         .setHandleAudioBecomingNoisy(true)
         .build()
+        // Snap seeks to the nearest keyframe: scrubbing and double-tap seeks respond instantly.
+        .also {
+          it.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+          it.skipSilenceEnabled = startupSettings?.skipSilence == true
+        }
 
     PlayerSessionBridge.updateAudioSessionId(player.audioSessionId)
 

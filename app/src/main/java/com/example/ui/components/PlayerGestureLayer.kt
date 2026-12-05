@@ -139,7 +139,7 @@ fun PlayerGestureLayer(
   brightnessGestureEnabled: Boolean,
   volumeGestureEnabled: Boolean,
   seekGestureEnabled: Boolean,
-  currentPositionMs: Long,
+  currentPositionProvider: () -> Long,
   durationMs: Long,
   onSingleTap: () -> Unit,
   onSeekBy: (Long) -> Unit,
@@ -230,7 +230,7 @@ fun PlayerGestureLayer(
                 volumeRatio = (currentVol.toFloat() / maxVolume.toFloat()).coerceIn(0f, 1f)
                 gestureVolumePercent = volumeRatio
 
-                initialSeekPos = currentPositionMs
+                initialSeekPos = currentPositionProvider()
                 gestureSeekTargetMs = initialSeekPos
                 gestureSeekDeltaMs = 0L
               },

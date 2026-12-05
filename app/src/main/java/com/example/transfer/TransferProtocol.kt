@@ -30,7 +30,7 @@ object TransferProtocol {
   const val SOCKET_BUFFER_BYTES = 4 shl 20
 
   const val MAX_PARALLEL_STREAMS = 4
-  const val SPLIT_THRESHOLD_BYTES = 64L shl 20
+  const val SPLIT_THRESHOLD_BYTES = 16L shl 20
 
   const val RESP_OK: Byte = 1
   const val RESP_BAD_PIN: Byte = 2
