@@ -34,10 +34,16 @@ enum class LibraryFilter(val label: String) {
 }
 
 enum class LibrarySort(val label: String) {
-  RECENT("Recently Added"),
-  NAME("Name A–Z"),
-  DURATION("Duration"),
-  SIZE("File Size"),
+  RECENT("Date"),
+  NAME("Title"),
+  DURATION("Length"),
+  SIZE("Size"),
+  PLAYED_TIME("Played time"),
+  STATUS("Status"),
+  RESOLUTION("Resolution"),
+  PATH("Path"),
+  FRAME_RATE("Frame rate"),
+  TYPE("Type"),
 }
 
 data class FolderSummary(
@@ -57,6 +63,7 @@ data class LibraryUiState(
   val selectedFolder: String? = null,
   val selectedFilter: LibraryFilter = LibraryFilter.ALL,
   val sortOrder: LibrarySort = LibrarySort.RECENT,
+  val sortAscending: Boolean = false,
   val searchQuery: String = "",
   val isGridMode: Boolean = false,
   val isFoldersView: Boolean = true,
@@ -74,12 +81,21 @@ class LibraryViewModel(
   private val preferences: PlayerPreferences,
 ) : ViewModel() {
 
+  // Restore the view choices saved last time (read once, synchronously, so there is no flash of
+  // the defaults before the saved layout appears).
+  private val saved: PlayerSettings =
+    runCatching { kotlinx.coroutines.runBlocking { preferences.settingsFlow.first() } }
+      .getOrDefault(PlayerSettings.Default)
+  private val savedSort = LibrarySort.entries.firstOrNull { it.name == saved.uiSort } ?: LibrarySort.RECENT
+
   private val selectedFolder = MutableStateFlow<String?>(null)
-  private val selectedFilter = MutableStateFlow(LibraryFilter.ALL)
-  private val sortOrder = MutableStateFlow(LibrarySort.RECENT)
+  private val selectedFilter =
+    MutableStateFlow(LibraryFilter.entries.firstOrNull { it.name == saved.uiFilter } ?: LibraryFilter.ALL)
+  private val sortOrder = MutableStateFlow(savedSort)
+  private val sortAscending = MutableStateFlow(saved.uiSortAscending ?: savedSort.defaultAscending())
   private val searchQuery = MutableStateFlow("")
-  private val isGridMode = MutableStateFlow(false)
-  private val isFoldersView = MutableStateFlow(true)
+  private val isGridMode = MutableStateFlow(saved.uiGridMode)
+  private val isFoldersView = MutableStateFlow(saved.uiFoldersView)
   private val isImporting = MutableStateFlow(false)
   private val message = MutableStateFlow<String?>(null)
   private val _updateState = MutableStateFlow<UpdateCheckResult>(UpdateCheckResult.Idle)
@@ -100,6 +116,7 @@ class LibraryViewModel(
     val folder: String?,
     val filter: LibraryFilter,
     val sort: LibrarySort,
+    val ascending: Boolean,
     val query: String,
   )
 
@@ -126,8 +143,13 @@ class LibraryViewModel(
   )
 
   private val filterCore =
-    combine(selectedFolder, selectedFilter, sortOrder, searchQuery) { folder, filter, sort, query ->
-      FilterCore(folder, filter, sort, query)
+    combine(selectedFolder, selectedFilter, sortOrder, sortAscending, searchQuery) {
+      folder,
+      filter,
+      sort,
+      ascending,
+      query ->
+      FilterCore(folder, filter, sort, ascending, query)
     }
 
   private val processedLibrary =
@@ -168,15 +190,8 @@ class LibraryViewModel(
               item.folderName.contains(core.query, ignoreCase = true) ||
               item.formatBadge.contains(core.query, ignoreCase = true)
           }
-          .let { seq ->
-            when (core.sort) {
-              LibrarySort.RECENT -> seq.sortedByDescending { it.addedAt }
-              LibrarySort.NAME -> seq.sortedBy { it.title.lowercase() }
-              LibrarySort.DURATION -> seq.sortedByDescending { it.durationMs }
-              LibrarySort.SIZE -> seq.sortedByDescending { it.fileSizeBytes }
-            }
-          }
           .toList()
+          .sortedForLibrary(core.sort, core.ascending)
       ProcessedLibrary(allItems, filtered, folders, folderGroups, core)
     }.flowOn(Dispatchers.Default)
 
@@ -210,6 +225,7 @@ class LibraryViewModel(
         selectedFolder = processed.core.folder,
         selectedFilter = processed.core.filter,
         sortOrder = processed.core.sort,
+        sortAscending = processed.core.ascending,
         searchQuery = processed.core.query,
         isGridMode = flags.grid,
         isFoldersView = flags.foldersView,
@@ -233,10 +249,54 @@ class LibraryViewModel(
 
   fun setFilter(filter: LibraryFilter) {
     selectedFilter.value = filter
+    viewModelScope.launch { preferences.setUiFilter(filter.name) }
   }
 
   fun setSortOrder(sort: LibrarySort) {
     sortOrder.value = sort
+    sortAscending.value = sort.defaultAscending()
+    viewModelScope.launch { preferences.setUiSort(sort.name, sort.defaultAscending()) }
+  }
+
+  fun setSortAscending(ascending: Boolean) {
+    sortAscending.value = ascending
+    viewModelScope.launch { preferences.setUiAscending(ascending) }
+  }
+
+  fun setThemeChoice(mode: com.example.data.local.ThemeMode, accent: Long) {
+    viewModelScope.launch { preferences.setThemeChoice(mode, accent) }
+  }
+
+  fun setListViewMode(mode: com.example.data.local.ListViewMode) {
+    viewModelScope.launch { preferences.setListViewMode(mode) }
+  }
+
+  fun setShowLengthOnThumbnail(enabled: Boolean) {
+    viewModelScope.launch { preferences.setShowLengthOnThumbnail(enabled) }
+  }
+
+  fun setShowHiddenFiles(enabled: Boolean) {
+    viewModelScope.launch { preferences.setShowHiddenFiles(enabled) }
+  }
+
+  fun setRecognizeNoMedia(enabled: Boolean) {
+    viewModelScope.launch { preferences.setRecognizeNoMedia(enabled) }
+  }
+
+  fun setFieldVisibility(size: Boolean, resolution: Boolean, newTag: Boolean) {
+    viewModelScope.launch { preferences.setFieldVisibility(size, resolution, newTag) }
+  }
+
+  fun setPrivatePin(pinHash: String) {
+    viewModelScope.launch { preferences.setPrivatePin(pinHash) }
+  }
+
+  fun setAutoPip(enabled: Boolean) {
+    viewModelScope.launch { preferences.setAutoPip(enabled) }
+  }
+
+  fun setSkipSilence(enabled: Boolean) {
+    viewModelScope.launch { preferences.setSkipSilence(enabled) }
   }
 
   fun setSearchQuery(query: String) {
@@ -244,12 +304,15 @@ class LibraryViewModel(
   }
 
   fun toggleGridMode() {
-    isGridMode.value = !isGridMode.value
+    val next = !isGridMode.value
+    isGridMode.value = next
+    viewModelScope.launch { preferences.setUiGridMode(next) }
   }
 
   fun toggleFoldersView() {
     val next = !isFoldersView.value
     isFoldersView.value = next
+    viewModelScope.launch { preferences.setUiFoldersView(next) }
     if (!next) selectedFolder.value = null
   }
 

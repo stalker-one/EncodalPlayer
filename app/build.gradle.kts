@@ -112,6 +112,9 @@ dependencies {
   implementation(libs.androidx.media3.exoplayer.hls)
   implementation(libs.androidx.media3.exoplayer.dash)
   implementation(libs.androidx.media3.session)
+  // QR: Google's code scanner needs no camera permission; ZXing core draws the QR code we show.
+  implementation(libs.play.services.code.scanner)
+  implementation(libs.zxing.core)
   implementation(libs.androidx.media3.ui.compose)
   implementation(libs.androidx.media3.common)
   implementation(libs.kotlinx.serialization.json)

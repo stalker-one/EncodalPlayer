@@ -6,8 +6,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.outlined.DeveloperMode
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Hexagon
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.MusicVideo
+import androidx.compose.material.icons.outlined.Subtitles
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.ListViewMode
+import com.example.player.PlayerSessionBridge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -59,7 +73,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -91,93 +104,33 @@ fun SettingsScreen(
   onBackgroundPlayChange: (Boolean) -> Unit,
   onAutoPlayNextChange: (Boolean) -> Unit,
   onSubtitleFontSizeChange: (Float) -> Unit,
-  onDarkThemeChange: (Boolean) -> Unit,
   onDecoderModeChange: (DecoderMode) -> Unit,
-  onOpenTransfer: () -> Unit,
   onOpenFolderPicker: () -> Unit,
   onRescanFolders: () -> Unit,
   onUnlinkFolder: (String) -> Unit,
   onUpdateGithubRepo: (String) -> Unit,
   onCheckForUpdates: () -> Unit,
+  section: SettingsSection,
+  onBack: () -> Unit,
   modifier: Modifier = Modifier,
+  onSkipSilenceChange: (Boolean) -> Unit = {},
+  onListViewModeChange: (ListViewMode) -> Unit = {},
+  onShowLengthChange: (Boolean) -> Unit = {},
+  onShowHiddenChange: (Boolean) -> Unit = {},
+  onRecognizeNoMediaChange: (Boolean) -> Unit = {},
+  onFieldsChange: (Boolean, Boolean, Boolean) -> Unit = { _, _, _ -> },
 ) {
   val context = LocalContext.current
   var repoInput by remember(settings.githubRepo) { mutableStateOf(settings.githubRepo) }
 
+  Column(modifier = modifier.fillMaxSize()) {
+  ScreenTopBar(title = section.title, onBack = onBack)
   LazyColumn(
     contentPadding = PaddingValues(16.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
-    modifier = modifier.fillMaxSize(),
+    modifier = Modifier.weight(1f).fillMaxWidth(),
   ) {
-    item(contentType = "profile_header") {
-      Box(
-        modifier =
-          Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(Brush.linearGradient(listOf(CobaltBlue, ElectricCyan)))
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(18.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-          Box(
-            modifier = Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.22f)),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text("EP", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
-          }
-          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Encodal User", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color.White)
-            Text("Pro Hardware Acceleration Active", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.88f))
-          }
-          Surface(
-            color = Color.White.copy(alpha = 0.22f),
-            shape = RoundedCornerShape(50),
-            modifier =
-              Modifier.clip(RoundedCornerShape(50))
-                .clickable { onDarkThemeChange(!settings.useDarkTheme) }
-                .testTag("theme_toggle_pill"),
-          ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              Icon(
-                if (settings.useDarkTheme) Icons.Default.DarkMode else Icons.Default.LightMode,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(16.dp),
-              )
-              Text("Theme", color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-            }
-          }
-        }
-      }
-    }
-
-    item(contentType = "quick_actions") {
-      Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(18.dp),
-        modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp)),
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
-          horizontalArrangement = Arrangement.SpaceEvenly,
-        ) {
-          QuickAction("File Share", Icons.Default.Share, MintAccent, onOpenTransfer)
-          QuickAction("Link Folder", Icons.Default.CreateNewFolder, Color(0xFFA78BFA), onOpenFolderPicker)
-          QuickAction("Rescan", Icons.Default.Sync, Color(0xFFFBBF24), onRescanFolders)
-          QuickAction("Updates", Icons.Default.CloudDownload, ElectricCyan) {
-            onUpdateGithubRepo(repoInput)
-            onCheckForUpdates()
-          }
-        }
-      }
-    }
-
+        if (section == SettingsSection.DECODER) {
     item(contentType = "decoder_mode") {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -224,29 +177,8 @@ fun SettingsScreen(
       }
     }
 
-    item {
-      SettingsCard(title = "Preferences") {
-        SettingsSwitchRow(
-          title = "Dark Mode Theme",
-          subtitle = "AMOLED Pitch Black & Electric Blue",
-          checked = settings.useDarkTheme,
-          onCheckedChange = onDarkThemeChange,
-        )
-        SettingsSwitchRow(
-          title = "Resume Playback",
-          subtitle = "Continue videos from last position",
-          checked = settings.resumePlayback,
-          onCheckedChange = onResumePlaybackChange,
-        )
-        SettingsSwitchRow(
-          title = "Background Audio Play",
-          subtitle = "Keep playing audio when screen turns off",
-          checked = settings.backgroundPlayEnabled,
-          onCheckedChange = onBackgroundPlayChange,
-        )
-      }
     }
-
+    if (section == SettingsSection.GENERAL) {
     item {
       SettingsCard(title = "App Updates (GitHub Releases)") {
         Row(
@@ -405,6 +337,8 @@ fun SettingsScreen(
       }
     }
 
+    }
+    if (section == SettingsSection.LIST) {
     item {
       SettingsCard(title = "Device Video Folders") {
         Text(
@@ -468,6 +402,8 @@ fun SettingsScreen(
       }
     }
 
+    }
+    if (section == SettingsSection.PLAYER) {
     item {
       SettingsCard(title = "Playback") {
         SettingsSwitchRow(
@@ -520,6 +456,8 @@ fun SettingsScreen(
       }
     }
 
+    }
+    if (section == SettingsSection.PLAYER) {
     item {
       SettingsCard(title = "MX Touch Gestures") {
         SettingsSwitchRow(
@@ -560,6 +498,8 @@ fun SettingsScreen(
       }
     }
 
+    }
+    if (section == SettingsSection.SUBTITLE) {
     item {
       SettingsCard(title = "Subtitles") {
         Row(
@@ -597,6 +537,131 @@ fun SettingsScreen(
         }
       }
     }
+
+    }
+
+    if (section == SettingsSection.PLAYER) {
+      item {
+        SettingsCard(title = "Resume") {
+          SettingsSwitchRow(
+            title = "Resume Playback",
+            subtitle = "Continue videos from last position",
+            checked = settings.resumePlayback,
+            onCheckedChange = onResumePlaybackChange,
+          )
+        }
+      }
+    }
+
+    if (section == SettingsSection.LIST) {
+      item {
+        SettingsCard(title = "Folders view") {
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ListViewMode.entries.forEach { mode ->
+              FilterChip(
+                selected = settings.listViewMode == mode,
+                onClick = { onListViewModeChange(mode) },
+                label = { Text(mode.label) },
+              )
+            }
+          }
+          SettingsSwitchRow(
+            title = "Display length over thumbnail",
+            subtitle = "Show the duration badge on video thumbnails",
+            checked = settings.showLengthOnThumbnail,
+            onCheckedChange = onShowLengthChange,
+          )
+          SettingsSwitchRow(
+            title = "Show hidden files and folders",
+            subtitle = "Include names that start with a dot",
+            checked = settings.showHiddenFiles,
+            onCheckedChange = onShowHiddenChange,
+          )
+          SettingsSwitchRow(
+            title = "Recognize .nomedia",
+            subtitle = "Saved for the scanner; Android's media index already skips .nomedia folders",
+            checked = settings.recognizeNoMedia,
+            onCheckedChange = onRecognizeNoMediaChange,
+          )
+          SettingsSwitchRow(
+            title = "Show size",
+            subtitle = "File size on each row",
+            checked = settings.fieldShowSize,
+            onCheckedChange = { onFieldsChange(it, settings.fieldShowResolution, settings.fieldShowNewTag) },
+          )
+          SettingsSwitchRow(
+            title = "Show resolution",
+            subtitle = "720p / 1080p / 4K tag on each row",
+            checked = settings.fieldShowResolution,
+            onCheckedChange = { onFieldsChange(settings.fieldShowSize, it, settings.fieldShowNewTag) },
+          )
+          SettingsSwitchRow(
+            title = "Show NEW tag",
+            subtitle = "Mark recently added videos",
+            checked = settings.fieldShowNewTag,
+            onCheckedChange = { onFieldsChange(settings.fieldShowSize, settings.fieldShowResolution, it) },
+          )
+        }
+      }
+    }
+
+    if (section == SettingsSection.AUDIO) {
+      item {
+        SettingsCard(title = "Audio") {
+          SettingsSwitchRow(
+            title = "Background Audio Play",
+            subtitle = "Keep playing audio when screen turns off",
+            checked = settings.backgroundPlayEnabled,
+            onCheckedChange = onBackgroundPlayChange,
+          )
+          SettingsSwitchRow(
+            title = "Skip silence",
+            subtitle = "Trim silent gaps in audio. Applies the next time playback starts.",
+            checked = settings.skipSilence,
+            onCheckedChange = onSkipSilenceChange,
+          )
+        }
+      }
+    }
+
+    if (section == SettingsSection.DEVELOPMENT) {
+      item {
+        val decoder by PlayerSessionBridge.videoDecoderName.collectAsStateWithLifecycle()
+        SettingsCard(title = "Playback engine") {
+          InfoLine("Active video decoder", decoder)
+          InfoLine("Decoder mode", settings.decoderMode.label)
+          InfoLine("Device", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+          InfoLine("Android", "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
+          InfoLine("Build", "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        }
+      }
+    }
+
+    if (section == SettingsSection.APP_LANGUAGE) {
+      item {
+        SettingsCard(title = "App Language") {
+          Text(
+            "Encodal Player follows your system language. On Android 13 and newer you can pick a different language for this app only in system settings.",
+            style = MaterialTheme.typography.bodyMedium,
+          )
+          if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            Button(
+              onClick = {
+                runCatching {
+                  context.startActivity(
+                    Intent(android.provider.Settings.ACTION_APP_LOCALE_SETTINGS)
+                      .setData(Uri.parse("package:${context.packageName}"))
+                  )
+                }
+              }
+            ) {
+              Text("Open app language settings")
+            }
+          }
+        }
+      }
+    }
+  }
   }
 }
 
@@ -665,5 +730,77 @@ private fun QuickAction(label: String, icon: ImageVector, tint: Color, onClick: 
       Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
     }
     Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Settings home (the list of sections) and shared pieces
+// ---------------------------------------------------------------------------------------------
+
+enum class SettingsSection(val title: String, val icon: ImageVector) {
+  LIST("List", Icons.AutoMirrored.Outlined.ViewList),
+  PLAYER("Player", Icons.Outlined.Hexagon),
+  DECODER("Decoder", Icons.Outlined.Memory),
+  AUDIO("Audio", Icons.Outlined.MusicVideo),
+  SUBTITLE("Subtitle", Icons.Outlined.Subtitles),
+  GENERAL("General", Icons.Outlined.ErrorOutline),
+  DEVELOPMENT("Development", Icons.Outlined.DeveloperMode),
+  APP_LANGUAGE("App Language", Icons.Outlined.Translate),
+}
+
+@Composable
+fun SettingsHomeScreen(
+  onOpenSection: (SettingsSection) -> Unit,
+  onBack: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Column(modifier = modifier.fillMaxSize()) {
+    ScreenTopBar(title = "Settings", onBack = onBack)
+    SettingsSection.entries.forEach { section ->
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .clickable { onOpenSection(section) }
+            .padding(horizontal = 20.dp, vertical = 17.dp)
+            .testTag("settings_section_${section.name.lowercase()}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+      ) {
+        Icon(section.icon, contentDescription = null, modifier = Modifier.size(26.dp))
+        Text(section.title, style = MaterialTheme.typography.titleMedium)
+      }
+    }
+  }
+}
+
+/** Back arrow + title; used by every sub-page so each page has a top bar. */
+@Composable
+fun ScreenTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable () -> Unit = {}) {
+  Row(
+    modifier = Modifier.fillMaxWidth().padding(start = if (onBack != null) 4.dp else 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    if (onBack != null) {
+      IconButton(onClick = onBack) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+      }
+      Spacer(modifier = Modifier.width(6.dp))
+    }
+    Text(
+      text = title,
+      style = MaterialTheme.typography.headlineSmall,
+      fontWeight = FontWeight.Bold,
+      modifier = Modifier.weight(1f),
+    )
+    actions()
+  }
+  HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+@Composable
+private fun InfoLine(label: String, value: String) {
+  Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+    Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
   }
 }

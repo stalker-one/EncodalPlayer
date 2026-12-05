@@ -7,6 +7,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 
 private val EncodalDarkColorScheme =
@@ -68,12 +69,34 @@ val EncodalShapes =
     extraLarge = RoundedCornerShape(28.dp),
   )
 
+/** Re-tints the primary roles of [base] with a user-picked [accent] colour. */
+private fun androidx.compose.material3.ColorScheme.withAccent(accent: Color, dark: Boolean) =
+  if (dark) {
+    copy(
+      primary = accent,
+      onPrimary = Color(0xFF0B1020),
+      primaryContainer = lerp(surface, accent, 0.28f),
+      onPrimaryContainer = accent,
+      secondary = accent,
+    )
+  } else {
+    copy(
+      primary = accent,
+      onPrimary = Color.White,
+      primaryContainer = lerp(Color.White, accent, 0.18f),
+      onPrimaryContainer = lerp(accent, Color.Black, 0.45f),
+      secondary = accent,
+    )
+  }
+
 @Composable
 fun EncodalPlayerTheme(
   darkTheme: Boolean = true,
+  accent: Color? = null,
   content: @Composable () -> Unit,
 ) {
-  val colorScheme = if (darkTheme) EncodalDarkColorScheme else EncodalLightColorScheme
+  val base = if (darkTheme) EncodalDarkColorScheme else EncodalLightColorScheme
+  val colorScheme = if (accent != null) base.withAccent(accent, darkTheme) else base
 
   MaterialTheme(
     colorScheme = colorScheme,

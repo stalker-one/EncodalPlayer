@@ -41,6 +41,8 @@ data class DeviceMediaFile(
   val folderName: String,
   val relativePath: String,
   val type: MediaStoreItemType,
+  val artist: String = "",
+  val album: String = "",
 ) {
   fun toUri(): Uri = Uri.parse(contentUri)
 
@@ -279,6 +281,8 @@ open class MediaStoreRepository(
       add(MediaStore.Audio.Media.SIZE)
       add(MediaStore.Audio.Media.MIME_TYPE)
       add(MediaStore.Audio.Media.DATE_ADDED)
+      add(MediaStore.Audio.Media.ARTIST)
+      add(MediaStore.Audio.Media.ALBUM)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         add(MediaStore.Audio.Media.BUCKET_ID)
         add(MediaStore.Audio.Media.BUCKET_DISPLAY_NAME)
@@ -327,6 +331,9 @@ open class MediaStoreRepository(
             -1
           }
 
+        val artistCol = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST)
+        val albumCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM)
+
         if (idCol < 0) return@use
         while (cursor.moveToNext()) {
           val id = cursor.getLong(idCol)
@@ -365,6 +372,8 @@ open class MediaStoreRepository(
               folderName = folderName,
               relativePath = relPath,
               type = MediaStoreItemType.AUDIO,
+              artist = cursor.safeString(artistCol).let { if (it.isBlank() || it == "<unknown>") "Unknown" else it },
+              album = cursor.safeString(albumCol).let { if (it.isBlank() || it == "<unknown>") "Unknown" else it },
             )
         }
       }

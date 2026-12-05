@@ -16,21 +16,24 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.SyncAlt
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.SyncAlt
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -45,6 +48,56 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.graphics.Color
+import androidx.activity.result.IntentSenderRequest
+import android.app.Activity
+import android.net.Uri
+import android.widget.Toast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.example.data.local.ThemeMode
+import com.example.ui.components.MediaActionsSheet
+import com.example.ui.components.MediaMenuAction
+import com.example.ui.components.MediaTarget
+import com.example.ui.components.buildMediaMenu
+import com.example.ui.components.mediaTargetOf
+import com.example.ui.navigation.BinRoute
+import com.example.ui.navigation.CloudRoute
+import com.example.ui.navigation.ManagerRoute
+import com.example.ui.navigation.MeRoute
+import com.example.ui.navigation.PopupRoute
+import com.example.ui.navigation.PrivateRoute
+import com.example.ui.navigation.StatusRoute
+import com.example.ui.screens.BinAction
+import com.example.ui.screens.CloudDriveScreen
+import com.example.ui.screens.MediaManagerScreen
+import com.example.ui.screens.PopupPlayScreen
+import com.example.ui.screens.PrivateFolderScreen
+import com.example.ui.screens.RecycleBinScreen
+import com.example.ui.screens.ScreenTopBar
+import com.example.ui.screens.StatusSaverScreen
+import com.example.util.PrivateVault
+import com.example.util.RecycleBin
+import android.app.PictureInPictureParams
+import android.util.Rational
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableIntStateOf
+import com.example.ui.navigation.MusicRoute
+import com.example.ui.navigation.SettingsHomeRoute
+import com.example.ui.navigation.SettingsSectionRoute
+import com.example.ui.navigation.ThemeRoute
+import com.example.ui.screens.MeItem
+import com.example.ui.screens.MeScreen
+import com.example.ui.screens.MiniPlayer
+import com.example.ui.screens.MusicPlayerScreen
+import com.example.ui.screens.MusicScreen
+import com.example.ui.screens.SettingsHomeScreen
+import com.example.ui.screens.SettingsSection
+import com.example.ui.screens.ThemeScreen
+import com.example.util.MediaFileOps
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -74,7 +127,6 @@ import com.example.ui.components.StartupSplashOverlay
 import com.example.ui.navigation.LibraryRoute
 import com.example.ui.navigation.PlayerRoute
 import com.example.ui.navigation.PlaylistsRoute
-import com.example.ui.navigation.SettingsRoute
 import com.example.ui.navigation.StreamsRoute
 import com.example.ui.navigation.TransferRoute
 import com.example.ui.screens.LibraryScreen
@@ -100,6 +152,18 @@ private data class TopLevelTab(
 
 class MainActivity : ComponentActivity() {
   private val externalLaunchUri = mutableStateOf<String?>(null)
+
+  /** Set by the UI while a video is playing and "pop-up when leaving" is enabled. */
+  @Volatile var pipArmed = false
+
+  override fun onUserLeaveHint() {
+    super.onUserLeaveHint()
+    if (pipArmed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      runCatching {
+        enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
+      }
+    }
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -133,7 +197,16 @@ class MainActivity : ComponentActivity() {
 
       val libraryState by libraryViewModel.uiState.collectAsStateWithLifecycle()
 
-      EncodalPlayerTheme(darkTheme = libraryState.settings.useDarkTheme) {
+      val systemDark = isSystemInDarkTheme()
+      val themeSettings = libraryState.settings
+      val dark =
+        when (themeSettings.themeMode) {
+          ThemeMode.ADAPTIVE -> systemDark
+          ThemeMode.LIGHT -> false
+          ThemeMode.DARK -> true
+        }
+      val accent = themeSettings.accentColor.takeIf { it != 0L }?.let { Color(it.toInt()) }
+      EncodalPlayerTheme(darkTheme = dark, accent = accent) {
         EncodalAppShell(
           libraryViewModel = libraryViewModel,
           mediaStoreViewModel = mediaStoreViewModel,
@@ -293,34 +366,10 @@ private fun EncodalAppShell(
 
   val tabs =
     listOf(
-      TopLevelTab(
-        LibraryRoute,
-        R.string.nav_library,
-        Icons.Default.VideoLibrary,
-        Icons.Outlined.VideoLibrary,
-        "nav_library",
-      ),
-      TopLevelTab(
-        StreamsRoute,
-        R.string.nav_streams,
-        Icons.Default.Public,
-        Icons.Outlined.Public,
-        "nav_streams",
-      ),
-      TopLevelTab(
-        PlaylistsRoute,
-        R.string.nav_playlists,
-        Icons.Filled.MusicNote,
-        Icons.Outlined.MusicNote,
-        "nav_playlists",
-      ),
-      TopLevelTab(
-        SettingsRoute,
-        R.string.nav_settings,
-        Icons.Default.Settings,
-        Icons.Outlined.Settings,
-        "nav_settings",
-      ),
+      TopLevelTab(LibraryRoute, R.string.nav_library, Icons.Default.VideoLibrary, Icons.Outlined.VideoLibrary, "nav_library"),
+      TopLevelTab(MusicRoute, R.string.nav_playlists, Icons.Filled.MusicNote, Icons.Outlined.MusicNote, "nav_music"),
+      TopLevelTab(TransferRoute, R.string.nav_transfer, Icons.Default.SyncAlt, Icons.Outlined.SyncAlt, "nav_transfer"),
+      TopLevelTab(MeRoute, R.string.nav_me, Icons.Default.Person, Icons.Outlined.Person, "nav_me"),
     )
 
   val navigateToTab: (Any) -> Unit = { route ->
@@ -331,6 +380,116 @@ private fun EncodalAppShell(
     }
   }
 
+  fun isSelected(route: Any): Boolean =
+    when (route) {
+      LibraryRoute -> currentDestination?.hasRoute<LibraryRoute>() == true
+      MusicRoute -> currentDestination?.hasRoute<MusicRoute>() == true
+      TransferRoute -> currentDestination?.hasRoute<TransferRoute>() == true
+      MeRoute ->
+        currentDestination?.hasRoute<MeRoute>() == true ||
+          currentDestination?.hasRoute<ThemeRoute>() == true ||
+          currentDestination?.hasRoute<SettingsHomeRoute>() == true ||
+          currentDestination?.hasRoute<SettingsSectionRoute>() == true ||
+          currentDestination?.hasRoute<StreamsRoute>() == true
+      else -> false
+    }
+
+  // ---- mini player (audio only, hidden on the full player)
+  val playerUi by playerViewModel.uiState.collectAsStateWithLifecycle()
+  val miniEntry = playerUi.currentEntry
+  val showMini =
+    !isPlayerScreen &&
+      miniEntry != null &&
+      (miniEntry.isAudioOnly || miniEntry.mimeType.startsWith("audio"))
+
+  val pipOn =
+    isPlayerScreen &&
+      playerUi.isPlaying &&
+      libraryState.settings.autoPip &&
+      miniEntry?.let { !it.isAudioOnly && !it.mimeType.startsWith("audio") } == true
+  SideEffect { (context as? MainActivity)?.pipArmed = pipOn }
+
+  var binRefresh by remember { mutableIntStateOf(0) }
+
+  // ---- media actions (share / rename / delete / extract audio / cut)
+  val scope = rememberCoroutineScope()
+  var pendingRetry by remember { mutableStateOf<(() -> Unit)?>(null) }
+  var renameTarget by remember { mutableStateOf<MediaTarget?>(null) }
+  var trimTarget by remember { mutableStateOf<MediaTarget?>(null) }
+  var trackMenuTarget by remember { mutableStateOf<MediaTarget?>(null) }
+  var showLegal by remember { mutableStateOf(false) }
+  var pendingShuffle by remember { mutableStateOf(false) }
+
+  val consentLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
+      val retry = pendingRetry
+      pendingRetry = null
+      if (res.resultCode == Activity.RESULT_OK && retry != null) retry()
+    }
+
+  fun say(message: String) {
+    scope.launch { snackbarHostState.showSnackbar(message) }
+  }
+
+  fun handleResult(result: MediaFileOps.Result, retry: (() -> Unit)?) {
+    when (result) {
+      is MediaFileOps.Result.Done -> {
+        say(result.message)
+        binRefresh++
+        mediaStoreViewModel.refresh()
+      }
+      is MediaFileOps.Result.Failed -> say(result.message)
+      is MediaFileOps.Result.Needs -> {
+        pendingRetry = retry
+        consentLauncher.launch(IntentSenderRequest.Builder(result.sender).build())
+      }
+    }
+  }
+
+  fun doDelete(target: MediaTarget, consent: Boolean) {
+    scope.launch {
+      val r = withContext(Dispatchers.IO) { RecycleBin.trash(context, target.uri, consent) }
+      handleResult(r) { doDelete(target, true) }
+    }
+  }
+
+  fun doBin(action: BinAction, items: List<RecycleBin.Item>, consent: Boolean) {
+    if (items.isEmpty()) return
+    val uris = items.map { it.uri }
+    val r =
+      if (action == BinAction.RESTORE) RecycleBin.restore(context, uris, consent)
+      else RecycleBin.deleteForever(context, uris, consent)
+    handleResult(r) { doBin(action, items, true) }
+  }
+
+  fun doRename(target: MediaTarget, name: String, consent: Boolean) {
+    scope.launch {
+      val r = withContext(Dispatchers.IO) { MediaFileOps.rename(context, target.uri, name, consent) }
+      handleResult(r) { doRename(target, name, true) }
+    }
+  }
+
+  val onMediaAction: (MediaMenuAction, MediaTarget) -> Unit = { action, target ->
+    when (action) {
+      MediaMenuAction.SHARE -> MediaFileOps.share(context, target.uri, target.title, target.mimeType)
+      MediaMenuAction.RENAME -> renameTarget = target
+      MediaMenuAction.DELETE -> doDelete(target, false)
+      MediaMenuAction.CUT -> trimTarget = target
+      MediaMenuAction.CONVERT -> {
+        say("Extracting audio…")
+        scope.launch {
+          val r = MediaFileOps.extractAudio(context, target.uri, target.title)
+          handleResult(r, null)
+        }
+      }
+      else -> Unit
+    }
+  }
+
+  val openAudio: (com.example.data.repository.DeviceMediaFile) -> Unit = { file ->
+    navController.navigate(PlayerRoute(directUri = file.contentUri, title = file.title, audio = true))
+  }
+
   Box(modifier = Modifier.fillMaxSize()) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
       val isExpanded = maxWidth >= 600.dp
@@ -339,37 +498,37 @@ private fun EncodalAppShell(
       snackbarHost = { SnackbarHost(snackbarHostState) },
       containerColor = MaterialTheme.colorScheme.background,
       bottomBar = {
-        if (!isPlayerScreen && !isExpanded) {
-          NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-            tabs.forEach { tab ->
-              val selected =
-                when (tab.route) {
-                  LibraryRoute ->
-                    currentDestination?.hasRoute<LibraryRoute>() == true ||
-                      currentDestination?.hasRoute<TransferRoute>() == true
-                  PlaylistsRoute -> currentDestination?.hasRoute<PlaylistsRoute>() == true
-                  StreamsRoute -> currentDestination?.hasRoute<StreamsRoute>() == true
-                  SettingsRoute -> currentDestination?.hasRoute<SettingsRoute>() == true
-                  else -> false
-                }
-              NavigationBarItem(
-                selected = selected,
-                onClick = {
-                  navController.navigate(tab.route) {
-                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                  }
+        if (!isPlayerScreen) {
+          Column {
+            if (showMini && miniEntry != null) {
+              MiniPlayer(
+                title = miniEntry.title,
+                subtitle = miniEntry.folderName,
+                isPlaying = playerUi.isPlaying,
+                onTogglePlay = { playerViewModel.togglePlayPause() },
+                onOpen = {
+                  navController.navigate(PlayerRoute(audio = true))
                 },
-                icon = {
-                  Icon(
-                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                    contentDescription = stringResource(tab.labelRes),
-                  )
-                },
-                label = { Text(stringResource(tab.labelRes)) },
-                modifier = Modifier.testTag(tab.tag),
               )
+            }
+            if (!isExpanded) {
+              NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                tabs.forEach { tab ->
+                  val selected = isSelected(tab.route)
+                  NavigationBarItem(
+                    selected = selected,
+                    onClick = { navigateToTab(tab.route) },
+                    icon = {
+                      Icon(
+                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                        contentDescription = stringResource(tab.labelRes),
+                      )
+                    },
+                    label = { Text(stringResource(tab.labelRes)) },
+                    modifier = Modifier.testTag(tab.tag),
+                  )
+                }
+              }
             }
           }
         }
@@ -383,25 +542,10 @@ private fun EncodalAppShell(
         if (!isPlayerScreen && isExpanded) {
           NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
             tabs.forEach { tab ->
-              val selected =
-                when (tab.route) {
-                  LibraryRoute ->
-                    currentDestination?.hasRoute<LibraryRoute>() == true ||
-                      currentDestination?.hasRoute<TransferRoute>() == true
-                  PlaylistsRoute -> currentDestination?.hasRoute<PlaylistsRoute>() == true
-                  StreamsRoute -> currentDestination?.hasRoute<StreamsRoute>() == true
-                  SettingsRoute -> currentDestination?.hasRoute<SettingsRoute>() == true
-                  else -> false
-                }
+              val selected = isSelected(tab.route)
               NavigationRailItem(
                 selected = selected,
-                onClick = {
-                  navController.navigate(tab.route) {
-                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                  }
-                },
+                onClick = { navigateToTab(tab.route) },
                 icon = {
                   Icon(
                     imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -478,37 +622,60 @@ private fun EncodalAppShell(
               },
               onRefreshMediaStore = { mediaStoreViewModel.refresh() },
               isExpandedWidth = isExpanded,
-              onOpenTransfer = { navController.navigate(TransferRoute) { launchSingleTop = true } },
-              onOpenSettings = { navigateToTab(SettingsRoute) },
+              onOpenTransfer = { navigateToTab(TransferRoute) },
+              onOpenSettings = { navigateToTab(MeRoute) },
+              onSortAscendingChange = { libraryViewModel.setSortAscending(it) },
+              onListViewModeChange = { libraryViewModel.setListViewMode(it) },
+              onShowLengthChange = { libraryViewModel.setShowLengthOnThumbnail(it) },
+              onShowHiddenChange = { libraryViewModel.setShowHiddenFiles(it) },
+              onRecognizeNoMediaChange = { libraryViewModel.setRecognizeNoMedia(it) },
+              onFieldsChange = { sz, res, nw -> libraryViewModel.setFieldVisibility(sz, res, nw) },
+              onMediaAction = onMediaAction,
             )
           }
 
-          composable<PlaylistsRoute> {
-            PlaylistsScreen(
-              playlists = libraryState.playlists,
-              recentlyPlayed = libraryState.recentlyPlayed,
-              onCreatePlaylistClick = { showCreatePlaylistDialog = true },
-              onPlayPlaylist = { pl ->
-                val first = pl.items.firstOrNull()
-                if (first != null) {
-                  navController.navigate(
-                    PlayerRoute(mediaId = first.id, playlistId = pl.playlist.id)
-                  )
-                }
-              },
-              onDeletePlaylist = { libraryViewModel.deletePlaylist(it) },
-              onPlayRecent = { entry -> navController.navigate(PlayerRoute(mediaId = entry.id)) },
+          composable<MusicRoute> {
+            MusicScreen(
               audioFiles = deviceAudioFiles,
-              onPlayDeviceAudio = { file ->
-                navController.navigate(
-                  PlayerRoute(directUri = file.contentUri, title = file.title)
+              currentUri = playerUi.currentEntry?.uri,
+              playlistsContent = {
+                PlaylistsScreen(
+                  playlists = libraryState.playlists,
+                  recentlyPlayed = libraryState.recentlyPlayed,
+                  onCreatePlaylistClick = { showCreatePlaylistDialog = true },
+                  onPlayPlaylist = { pl ->
+                    val first = pl.items.firstOrNull()
+                    if (first != null) {
+                      navController.navigate(
+                        PlayerRoute(mediaId = first.id, playlistId = pl.playlist.id, audio = true)
+                      )
+                    }
+                  },
+                  onDeletePlaylist = { libraryViewModel.deletePlaylist(it) },
+                  onPlayRecent = { entry ->
+                    navController.navigate(PlayerRoute(mediaId = entry.id, audio = entry.isAudioOnly))
+                  },
+                  audioFiles = deviceAudioFiles,
+                  onPlayDeviceAudio = openAudio,
                 )
               },
+              onPlayTrack = { file, _ -> openAudio(file) },
+              onShuffleAll = { list ->
+                list.randomOrNull()?.let {
+                  pendingShuffle = true
+                  openAudio(it)
+                }
+              },
+              onTrackMenu = { trackMenuTarget = mediaTargetOf(it) },
+              onRefresh = { mediaStoreViewModel.refresh() },
             )
           }
 
           composable<StreamsRoute> {
+            Column(modifier = Modifier.fillMaxSize()) {
+            ScreenTopBar(title = "Local Network", onBack = { navController.popBackStack() })
             StreamsScreen(
+              modifier = Modifier.weight(1f),
               streams = libraryState.streams,
               onAddAndPlayStream = { url, title ->
                 libraryViewModel.addStream(url, title) { entry ->
@@ -522,12 +689,138 @@ private fun EncodalAppShell(
               onShowInfo = { mediaForInfo = it },
               onDeleteStream = { libraryViewModel.deleteMedia(it) },
             )
+            }
           }
 
-          composable<SettingsRoute> {
+          composable<PlaylistsRoute> {
+            Column(modifier = Modifier.fillMaxSize()) {
+              ScreenTopBar(title = "Video Playlists", onBack = { navController.popBackStack() })
+              PlaylistsScreen(
+                playlists = libraryState.playlists,
+                recentlyPlayed = libraryState.recentlyPlayed,
+                onCreatePlaylistClick = { showCreatePlaylistDialog = true },
+                onPlayPlaylist = { pl ->
+                  val first = pl.items.firstOrNull()
+                  if (first != null) {
+                    navController.navigate(PlayerRoute(mediaId = first.id, playlistId = pl.playlist.id))
+                  }
+                },
+                onDeletePlaylist = { libraryViewModel.deletePlaylist(it) },
+                onPlayRecent = { entry -> navController.navigate(PlayerRoute(mediaId = entry.id)) },
+                audioFiles = deviceAudioFiles,
+                onPlayDeviceAudio = openAudio,
+                modifier = Modifier.weight(1f),
+              )
+            }
+          }
+
+          composable<PrivateRoute> {
+            PrivateFolderScreen(
+              hasPin = libraryState.settings.privatePin.isNotBlank(),
+              verify = { PrivateVault.hash(it) == libraryState.settings.privatePin },
+              onSetPin = { libraryViewModel.setPrivatePin(PrivateVault.hash(it)) },
+              onPlay = { uri, title -> navController.navigate(PlayerRoute(directUri = uri, title = title)) },
+              onBack = { navController.popBackStack() },
+            )
+          }
+
+          composable<BinRoute> {
+            RecycleBinScreen(
+              refreshKey = binRefresh,
+              onAction = { action, items -> doBin(action, items, false) },
+              onBack = { navController.popBackStack() },
+            )
+          }
+
+          composable<StatusRoute> {
+            StatusSaverScreen(
+              onPlay = { uri, title -> navController.navigate(PlayerRoute(directUri = uri, title = title)) },
+              onBack = { navController.popBackStack() },
+            )
+          }
+
+          composable<CloudRoute> {
+            CloudDriveScreen(
+              linkedFolders = libraryState.settings.linkedFolderUris,
+              onConnect = { folderPickerLauncher.launch(null) },
+              onUnlink = { libraryViewModel.unlinkFolder(it) },
+              onBack = { navController.popBackStack() },
+            )
+          }
+
+          composable<PopupRoute> {
+            PopupPlayScreen(
+              autoPip = libraryState.settings.autoPip,
+              onAutoPipChange = { libraryViewModel.setAutoPip(it) },
+              onBack = { navController.popBackStack() },
+            )
+          }
+
+          composable<ManagerRoute> {
+            MediaManagerScreen(
+              state = mediaStoreState,
+              onVideos = { navigateToTab(LibraryRoute) },
+              onMusic = { navigateToTab(MusicRoute) },
+              onImages = { navigateToTab(LibraryRoute) },
+              onBin = { navController.navigate(BinRoute) { launchSingleTop = true } },
+              onPrivate = { navController.navigate(PrivateRoute) { launchSingleTop = true } },
+              onBack = { navController.popBackStack() },
+            )
+          }
+
+          composable<MeRoute> {
+            MeScreen(
+              onItem = { item ->
+                when (item) {
+                  MeItem.FILE_TRANSFER -> navigateToTab(TransferRoute)
+                  MeItem.PRIVATE_FOLDER -> navController.navigate(PrivateRoute) { launchSingleTop = true }
+                  MeItem.VIDEO_PLAYLISTS -> navController.navigate(PlaylistsRoute) { launchSingleTop = true }
+                  MeItem.MEDIA_MANAGER -> navController.navigate(ManagerRoute) { launchSingleTop = true }
+                  MeItem.LOCAL_NETWORK -> navController.navigate(StreamsRoute) { launchSingleTop = true }
+                  MeItem.MUSIC_PLAYER -> navigateToTab(MusicRoute)
+                  MeItem.CLOUD_DRIVE -> navController.navigate(CloudRoute) { launchSingleTop = true }
+                  MeItem.RECYCLE_BIN -> navController.navigate(BinRoute) { launchSingleTop = true }
+                  MeItem.STATUS_SAVER -> navController.navigate(StatusRoute) { launchSingleTop = true }
+                  MeItem.POPUP_PLAY -> navController.navigate(PopupRoute) { launchSingleTop = true }
+                }
+              },
+              onAppTheme = { navController.navigate(ThemeRoute) { launchSingleTop = true } },
+              onSettings = { navController.navigate(SettingsHomeRoute) { launchSingleTop = true } },
+              onLegal = { showLegal = true },
+              onHelp = {
+                runCatching {
+                  context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/stalker-one/EncodalPlayer/issues"))
+                      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                  )
+                }
+              },
+            )
+          }
+
+          composable<ThemeRoute> {
+            ThemeScreen(
+              settings = libraryState.settings,
+              onChoose = { mode, accent -> libraryViewModel.setThemeChoice(mode, accent) },
+              onBack = { navController.popBackStack() },
+            )
+          }
+
+          composable<SettingsHomeRoute> {
+            SettingsHomeScreen(
+              onOpenSection = { navController.navigate(SettingsSectionRoute(it.name)) },
+              onBack = { navController.popBackStack() },
+            )
+          }
+
+          composable<SettingsSectionRoute> { entry ->
+            val route: SettingsSectionRoute = entry.toRoute()
+            val section = SettingsSection.entries.firstOrNull { it.name == route.section } ?: SettingsSection.entries.first()
             SettingsScreen(
               settings = libraryState.settings,
               updateState = updateState,
+              section = section,
+              onBack = { navController.popBackStack() },
               onDoubleTapSeekChange = { libraryViewModel.updateDoubleTapSeek(it) },
               onDefaultSpeedChange = { libraryViewModel.updateDefaultSpeed(it) },
               onDefaultAspectChange = { libraryViewModel.updateDefaultAspect(it) },
@@ -538,14 +831,18 @@ private fun EncodalAppShell(
               onBackgroundPlayChange = { libraryViewModel.setBackgroundPlay(it) },
               onAutoPlayNextChange = { libraryViewModel.setAutoPlayNext(it) },
               onSubtitleFontSizeChange = { libraryViewModel.setSubtitleFontSize(it) },
-              onDarkThemeChange = { libraryViewModel.setUseDarkTheme(it) },
               onDecoderModeChange = { libraryViewModel.setDecoderMode(it) },
-              onOpenTransfer = { navController.navigate(TransferRoute) { launchSingleTop = true } },
               onOpenFolderPicker = { folderPickerLauncher.launch(null) },
               onRescanFolders = { libraryViewModel.rescanLinkedFolders() },
               onUnlinkFolder = { libraryViewModel.unlinkFolder(it) },
               onUpdateGithubRepo = { libraryViewModel.updateGithubRepo(it) },
               onCheckForUpdates = { libraryViewModel.checkForUpdates() },
+              onSkipSilenceChange = { libraryViewModel.setSkipSilence(it) },
+              onListViewModeChange = { libraryViewModel.setListViewMode(it) },
+              onShowLengthChange = { libraryViewModel.setShowLengthOnThumbnail(it) },
+              onShowHiddenChange = { libraryViewModel.setShowHiddenFiles(it) },
+              onRecognizeNoMediaChange = { libraryViewModel.setRecognizeNoMedia(it) },
+              onFieldsChange = { sz, res, nw -> libraryViewModel.setFieldVisibility(sz, res, nw) },
             )
           }
 
@@ -556,30 +853,46 @@ private fun EncodalAppShell(
               )
             TransferScreen(
               viewModel = transferViewModel,
-              onBack = { navController.popBackStack() },
+              onBack = null,
             )
           }
 
           composable<PlayerRoute> { backStackEntry ->
             val route: PlayerRoute = backStackEntry.toRoute()
             LaunchedEffect(route) {
-              playerViewModel.loadPlayback(
-                mediaId = route.mediaId,
-                directUri = route.directUri,
-                titleHint = route.title,
-                playlistId = route.playlistId,
+              // A bare route (mini-player tap) re-opens the current playback without reloading it.
+              if (route.mediaId != -1L || route.directUri != null) {
+                playerViewModel.loadPlayback(
+                  mediaId = route.mediaId,
+                  directUri = route.directUri,
+                  titleHint = route.title,
+                  playlistId = route.playlistId,
+                )
+              }
+              if (pendingShuffle) {
+                pendingShuffle = false
+                if (!playerViewModel.uiState.value.shuffleEnabled) playerViewModel.toggleShuffle()
+              }
+            }
+            if (route.audio) {
+              MusicPlayerScreen(
+                viewModel = playerViewModel,
+                onBack = { navController.popBackStack() },
+                onShare = { e -> MediaFileOps.share(context, e.uri, e.title, e.mimeType) },
+                onToggleFavorite = { e -> libraryViewModel.toggleFavorite(e) },
+              )
+            } else {
+              PlayerScreen(
+                viewModel = playerViewModel,
+                onPickExternalSubtitle = {
+                  subtitlePickerLauncher.launch(
+                    arrayOf("application/x-subrip", "text/vtt", "text/plain", "*/*")
+                  )
+                },
+                onSubtitleSizeChange = { libraryViewModel.setSubtitleFontSize(it) },
+                onBack = { navController.popBackStack() },
               )
             }
-            PlayerScreen(
-              viewModel = playerViewModel,
-              onPickExternalSubtitle = {
-                subtitlePickerLauncher.launch(
-                  arrayOf("application/x-subrip", "text/vtt", "text/plain", "*/*")
-                )
-              },
-              onSubtitleSizeChange = { libraryViewModel.setSubtitleFontSize(it) },
-              onBack = { navController.popBackStack() },
-            )
           }
         }
       }
@@ -634,6 +947,96 @@ private fun EncodalAppShell(
         onToggleFavorite = { libraryViewModel.toggleFavorite(latest) },
         onShowInfo = { mediaForInfo = latest },
         onDismiss = { mediaForImageViewer = null },
+      )
+    }
+
+    trackMenuTarget?.let { t ->
+      MediaActionsSheet(
+        title = t.title,
+        onDismiss = { trackMenuTarget = null },
+        actions =
+          buildMediaMenu(t) { action ->
+            trackMenuTarget = null
+            when (action) {
+              MediaMenuAction.PLAY ->
+                deviceAudioFiles.firstOrNull { it.contentUri == t.uri }?.let(openAudio)
+              else -> onMediaAction(action, t)
+            }
+          },
+      )
+    }
+
+    renameTarget?.let { t ->
+      var name by remember(t) { mutableStateOf(t.title) }
+      AlertDialog(
+        onDismissRequest = { renameTarget = null },
+        title = { Text("Rename") },
+        text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
+        confirmButton = {
+          TextButton(
+            onClick = {
+              renameTarget = null
+              if (name.isNotBlank()) doRename(t, name.trim(), false)
+            }
+          ) { Text("OK") }
+        },
+        dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } },
+      )
+    }
+
+    trimTarget?.let { t ->
+      var durationMs by remember(t) { mutableStateOf(0L) }
+      var range by remember(t) { mutableStateOf(0f..1f) }
+      LaunchedEffect(t) {
+        durationMs =
+          withContext(Dispatchers.IO) {
+            runCatching {
+                val r = android.media.MediaMetadataRetriever()
+                try {
+                  r.setDataSource(context, Uri.parse(t.uri))
+                  r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() ?: 0L
+                } finally {
+                  r.release()
+                }
+              }
+              .getOrDefault(0L)
+          }
+      }
+      AlertDialog(
+        onDismissRequest = { trimTarget = null },
+        title = { Text("Cut") },
+        text = {
+          Column {
+            Text(
+              "${com.example.util.formatDuration((durationMs * range.start).toLong())} – " +
+                com.example.util.formatDuration((durationMs * range.endInclusive).toLong())
+            )
+            RangeSlider(value = range, onValueChange = { range = it }, enabled = durationMs > 0)
+            Text("Saved as a new file; the original is kept.", style = MaterialTheme.typography.bodySmall)
+          }
+        },
+        confirmButton = {
+          TextButton(
+            enabled = durationMs > 0,
+            onClick = {
+              trimTarget = null
+              val s0 = (durationMs * range.start).toLong()
+              val e0 = (durationMs * range.endInclusive).toLong()
+              say("Cutting…")
+              scope.launch { handleResult(MediaFileOps.trim(context, t.uri, t.title, s0, e0), null) }
+            },
+          ) { Text("Cut") }
+        },
+        dismissButton = { TextButton(onClick = { trimTarget = null }) { Text("Cancel") } },
+      )
+    }
+
+    if (showLegal) {
+      AlertDialog(
+        onDismissRequest = { showLegal = false },
+        title = { Text("Legal") },
+        text = { Text("Encodal Player is open-source software provided as is, without warranty. Media stays on your device; file transfers go directly between devices on your local network.") },
+        confirmButton = { TextButton(onClick = { showLegal = false }) { Text("OK") } },
       )
     }
 
