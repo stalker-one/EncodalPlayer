@@ -35,6 +35,11 @@ object DecoderOverride {
   @Volatile var mode: DecoderMode? = null
 }
 
+/** Some phones hang on their hardware AAC decoder; this switches audio to the software one. */
+object AudioDecoderOverride {
+  @Volatile var softwareFirst: Boolean = false
+}
+
 object PlayerSessionBridge {
   private val _audioSessionId = MutableStateFlow(0)
   val audioSessionId: StateFlow<Int> = _audioSessionId.asStateFlow()
@@ -82,6 +87,9 @@ class PlaybackService : MediaSessionService() {
             requiresSecureDecoder,
             requiresTunnelingDecoder,
           )
+        if (mimeType.startsWith("audio/") && AudioDecoderOverride.softwareFirst) {
+          return@MediaCodecSelector all.sortedBy { if (it.softwareOnly) 0 else 1 }
+        }
         when (DecoderOverride.mode ?: decoderMode) {
           DecoderMode.HW -> all.filter { !it.softwareOnly }.ifEmpty { all }
           DecoderMode.SW -> all.sortedBy { if (it.softwareOnly) 0 else 1 }

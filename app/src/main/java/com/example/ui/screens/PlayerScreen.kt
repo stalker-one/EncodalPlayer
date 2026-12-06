@@ -821,6 +821,7 @@ fun PlayerScreen(
       )
     }
     ActiveSheet.EQUALIZER -> {
+      LaunchedEffect(Unit) { viewModel.prepareEqualizer() }
       EqualizerBottomSheet(
         eqState = uiState.equalizerState,
         onToggleEnabled = { viewModel.setEqualizerEnabled(it) },
