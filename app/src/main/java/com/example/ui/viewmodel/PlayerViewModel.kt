@@ -392,7 +392,22 @@ class PlayerViewModel(
           if (mc.playbackState == Player.STATE_IDLE) mc.prepare()
           mc.play()
         }
-        kotlinx.coroutines.delay(4500)
+        kotlinx.coroutines.delay(1500)
+        mc = controller ?: return@launch
+        // Signature of a file whose audio is stored far from its video: everything the loader
+        // wanted is buffered, yet the player waits forever for audio. Repairing fixes it for good.
+        if (generation == loadGeneration && _uiState.value.errorMessage == null &&
+            !_uiState.value.repairing && !mc.isPlaying &&
+            mc.playbackState == Player.STATE_BUFFERING && !mc.isLoading &&
+            mc.currentPosition <= resumePos + 1000L) {
+          val id = mc.currentMediaItem?.mediaId.orEmpty()
+          if (autoRepaired.add(id)) {
+            showToast("Fixing this file for playback…")
+            repairAndPlay()
+            return@launch
+          }
+        }
+        kotlinx.coroutines.delay(3000)
         mc = controller ?: return@launch
         if (generation == loadGeneration && _uiState.value.errorMessage == null &&
             !_uiState.value.repairing && !mc.isPlaying &&
@@ -508,7 +523,6 @@ class PlayerViewModel(
     mc.pause()
     viewModelScope.launch {
       val dir = java.io.File(application.cacheDir, "repaired")
-      dir.listFiles()?.forEach { it.delete() }
       val out = java.io.File(dir, "fix_${System.currentTimeMillis()}.mp4")
       val ok =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -521,6 +535,7 @@ class PlayerViewModel(
         _uiState.update { it.copy(errorMessage = "Could not repair this file. [REPAIR_FAILED]") }
         return@launch
       }
+      com.example.util.RepairCache.put(application, uri.toString(), out)
       val c = controller ?: return@launch
       c.replaceMediaItem(index, item.buildUpon().setUri(Uri.fromFile(out)).build())
       c.prepare()
@@ -662,7 +677,7 @@ class PlayerViewModel(
     val builder =
       MediaItem.Builder()
         .setMediaId(entry.id.toString())
-        .setUri(Uri.parse(entry.uri))
+        .setUri(com.example.util.RepairCache.get(application, entry.uri) ?: Uri.parse(entry.uri))
         .setMediaMetadata(
           MediaMetadata.Builder()
             .setTitle(entry.title)
