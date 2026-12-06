@@ -57,6 +57,10 @@ data class PlayerUiState(
   val currentIndex: Int = 0,
   val isPlaying: Boolean = false,
   val isBuffering: Boolean = false,
+  val stalled: Boolean = false,
+  val stallInfo: String = "",
+  val repairing: Boolean = false,
+  val repairProgress: Float = 0f,
   val currentPositionMs: Long = 0L,
   val durationMs: Long = 0L,
   val bufferedPositionMs: Long = 0L,
@@ -131,7 +135,7 @@ class PlayerViewModel(
   private val playerListener =
     object : Player.Listener {
       override fun onIsPlayingChanged(isPlaying: Boolean) {
-        _uiState.update { it.copy(isPlaying = isPlaying) }
+        _uiState.update { it.copy(isPlaying = isPlaying, stalled = if (isPlaying) false else it.stalled) }
         if (!isPlaying) persistCurrentProgress()
       }
 
@@ -368,14 +372,38 @@ class PlayerViewModel(
         ensureControllerConnected()
       }
 
-      // Safety net: if playback never started (stuck paused at 0:00 with no error), kick it off.
+      // Safety net + stall detection: kick playback if it never started; if it still does not
+      // move, offer the repair / decoder options instead of leaving the user on a frozen frame.
       viewModelScope.launch {
         kotlinx.coroutines.delay(2500)
-        val mc = controller ?: return@launch
-        if (generation == loadGeneration && _uiState.value.errorMessage == null &&
-            !mc.playWhenReady && mc.currentPosition <= resumePos + 500L) {
-          if (mc.playbackState == androidx.media3.common.Player.STATE_IDLE) mc.prepare()
+        var mc = controller ?: return@launch
+        if (generation != loadGeneration) return@launch
+        if (_uiState.value.errorMessage == null && !mc.playWhenReady &&
+            mc.currentPosition <= resumePos + 500L) {
+          if (mc.playbackState == Player.STATE_IDLE) mc.prepare()
           mc.play()
+        }
+        kotlinx.coroutines.delay(4500)
+        mc = controller ?: return@launch
+        if (generation == loadGeneration && _uiState.value.errorMessage == null &&
+            !_uiState.value.repairing && !mc.isPlaying &&
+            mc.currentPosition <= resumePos + 1000L) {
+          val state =
+            when (mc.playbackState) {
+              Player.STATE_IDLE -> "IDLE"
+              Player.STATE_BUFFERING -> "BUFFERING"
+              Player.STATE_READY -> "READY"
+              else -> "ENDED"
+            }
+          _uiState.update {
+            it.copy(
+              stalled = true,
+              stallInfo = "state=$state playWhenReady=${mc.playWhenReady} suppression=${mc.playbackSuppressionReason}",
+            )
+          }
+          // Fix it automatically once per file; the card stays available for a second try.
+          val id = mc.currentMediaItem?.mediaId.orEmpty()
+          if (autoRepaired.add(id)) repairAndPlay()
         }
       }
 
@@ -453,6 +481,44 @@ class PlayerViewModel(
     return true
   }
 
+  /** Re-muxes the current file into a clean interleaved MP4 and plays that copy from the same spot. */
+  fun repairAndPlay() {
+    val mc = controller ?: return
+    val item = mc.currentMediaItem ?: return
+    val uri = item.localConfiguration?.uri ?: return
+    if (uri.scheme == "http" || uri.scheme == "https" || uri.scheme == "rtsp") {
+      showToast("Repair works on files stored on this phone")
+      return
+    }
+    val index = mc.currentMediaItemIndex
+    val position = mc.currentPosition
+    _uiState.update { it.copy(repairing = true, repairProgress = 0f, stalled = false, errorMessage = null) }
+    mc.pause()
+    viewModelScope.launch {
+      val dir = java.io.File(application.cacheDir, "repaired")
+      dir.listFiles()?.forEach { it.delete() }
+      val out = java.io.File(dir, "fix_${System.currentTimeMillis()}.mp4")
+      val ok =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+          com.example.util.MediaRepair.repair(application, uri, out) { p ->
+            _uiState.update { it.copy(repairProgress = p) }
+          }
+        }
+      _uiState.update { it.copy(repairing = false) }
+      if (!ok) {
+        _uiState.update { it.copy(errorMessage = "Could not repair this file. [REPAIR_FAILED]") }
+        return@launch
+      }
+      val c = controller ?: return@launch
+      c.replaceMediaItem(index, item.buildUpon().setUri(Uri.fromFile(out)).build())
+      c.prepare()
+      c.seekTo(index, position)
+      c.play()
+      showToast("Playing repaired copy")
+    }
+  }
+
+  private val autoRepaired = mutableSetOf<String>()
   private val timeoutRetries = mutableSetOf<String>()
 
   /** First timeout: simply prepare again (a slow codec start often succeeds the second time). */
@@ -704,7 +770,7 @@ class PlayerViewModel(
 
   fun togglePlayPause() {
     val mc = controller ?: return
-    if (mc.isPlaying) mc.pause() else mc.play()
+    if (mc.playWhenReady && mc.playbackState != Player.STATE_ENDED) mc.pause() else mc.play()
   }
 
   fun seekTo(positionMs: Long) {

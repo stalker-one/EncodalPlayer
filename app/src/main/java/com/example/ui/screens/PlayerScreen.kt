@@ -339,6 +339,57 @@ fun PlayerScreen(
       )
     }
 
+    // Stalled / repairing card
+    if (uiState.repairing) {
+      Surface(
+        color = ObsidianBg.copy(alpha = 0.94f),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.align(Alignment.Center).padding(24.dp),
+      ) {
+        Column(
+          modifier = Modifier.padding(20.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Text("Repairing file for playback…", style = MaterialTheme.typography.titleMedium, color = Color.White)
+          androidx.compose.material3.LinearProgressIndicator(progress = { uiState.repairProgress })
+          Text("${(uiState.repairProgress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
+        }
+      }
+    } else if (uiState.stalled && uiState.errorMessage == null) {
+      Surface(
+        color = ObsidianBg.copy(alpha = 0.94f),
+        shape = RoundedCornerShape(18.dp),
+        modifier =
+          Modifier.align(Alignment.Center).padding(24.dp)
+            .border(1.dp, ElectricCyan, RoundedCornerShape(18.dp)),
+      ) {
+        Column(
+          modifier = Modifier.padding(20.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Text("This video is not starting", style = MaterialTheme.typography.titleMedium, color = Color.White)
+          Text(
+            "The file may have a broken structure. Repair makes a clean copy and plays it.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.8f),
+            textAlign = TextAlign.Center,
+          )
+          Text(uiState.stallInfo, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.5f))
+          Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(
+              onClick = { viewModel.repairAndPlay() },
+              colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
+            ) { Text("Repair & play", fontWeight = FontWeight.Bold) }
+            androidx.compose.material3.OutlinedButton(
+              onClick = { viewModel.switchDecoder(com.example.data.local.DecoderMode.SW) },
+            ) { Text("Try SW", color = Color.White) }
+          }
+        }
+      }
+    }
+
     // Error Card
     if (uiState.errorMessage != null) {
       Surface(
@@ -369,6 +420,9 @@ fun PlayerScreen(
               Text("Retry", fontWeight = FontWeight.Bold)
             }
             Button(onClick = onBack) { Text("Back") }
+          }
+          androidx.compose.material3.OutlinedButton(onClick = { viewModel.repairAndPlay() }) {
+            Text("Repair & play", color = Color.White)
           }
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             androidx.compose.material3.OutlinedButton(
