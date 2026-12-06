@@ -125,6 +125,11 @@ class PlaybackService : MediaSessionService() {
     val extractors =
       DefaultExtractorsFactory()
         .setConstantBitrateSeekingEnabled(true)
+        // Converted/downloaded MP4s often carry bad edit lists that stall playback at 0:00.
+        .setMp4ExtractorFlags(androidx.media3.extractor.mp4.Mp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS)
+        .setFragmentedMp4ExtractorFlags(
+          androidx.media3.extractor.mp4.FragmentedMp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS
+        )
         .setTsExtractorFlags(
           DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS or
             DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -520,27 +521,77 @@ fun AddStreamDialog(
   )
 }
 
+private data class StreamInfo(val title: String, val rows: List<Pair<String, String>>)
+
+private fun readStreams(context: android.content.Context, uri: String): List<StreamInfo> {
+  val ex = android.media.MediaExtractor()
+  return try {
+    ex.setDataSource(context, android.net.Uri.parse(uri), null)
+    (0 until ex.trackCount).map { i ->
+      val f = ex.getTrackFormat(i)
+      val mime = f.getString(android.media.MediaFormat.KEY_MIME).orEmpty()
+      val rows = mutableListOf<Pair<String, String>>()
+      val video = mime.startsWith("video/")
+      rows += "Type" to if (video) "Video" else if (mime.startsWith("audio/")) "Audio" else "Other"
+      rows += "Codec" to mime.substringAfter('/').uppercase()
+      if (video && f.containsKey(android.media.MediaFormat.KEY_WIDTH)) {
+        rows += "Resolution" to "${f.getInteger(android.media.MediaFormat.KEY_WIDTH)} x ${f.getInteger(android.media.MediaFormat.KEY_HEIGHT)}"
+      }
+      if (video && f.containsKey(android.media.MediaFormat.KEY_FRAME_RATE)) {
+        rows += "Frame rate" to f.getInteger(android.media.MediaFormat.KEY_FRAME_RATE).toString()
+      }
+      if (!video && f.containsKey(android.media.MediaFormat.KEY_SAMPLE_RATE)) {
+        rows += "Sample rate" to "${f.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE)} Hz"
+      }
+      if (!video && f.containsKey(android.media.MediaFormat.KEY_CHANNEL_COUNT)) {
+        val ch = f.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT)
+        rows += "Channels" to (if (ch == 1) "Mono" else if (ch == 2) "Stereo" else "$ch channels")
+      }
+      if (f.containsKey(android.media.MediaFormat.KEY_BIT_RATE)) {
+        rows += "Bit rate" to "%.1f kbits/sec".format(f.getInteger(android.media.MediaFormat.KEY_BIT_RATE) / 1000.0)
+      }
+      if (f.containsKey(android.media.MediaFormat.KEY_LANGUAGE)) {
+        rows += "Language" to (f.getString(android.media.MediaFormat.KEY_LANGUAGE) ?: "")
+      }
+      StreamInfo("Stream #${i + 1}", rows)
+    }
+  } catch (_: Exception) {
+    emptyList()
+  } finally {
+    runCatching { ex.release() }
+  }
+}
+
 @Composable
 fun MediaInfoDialog(entry: MediaEntryEntity, onDismiss: () -> Unit) {
+  val context = androidx.compose.ui.platform.LocalContext.current
+  var streams by remember { mutableStateOf<List<StreamInfo>>(emptyList()) }
+  androidx.compose.runtime.LaunchedEffect(entry.uri) {
+    streams = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { readStreams(context, entry.uri) }
+  }
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+    title = { Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold) },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),
+      ) {
+        InfoHeader("File")
+        InfoRow("File", entry.title)
+        InfoRow("Location", entry.uri)
+        formatFileSize(entry.fileSizeBytes).takeIf { it.isNotEmpty() }?.let {
+          InfoRow("Size", "$it (${"%,d".format(entry.fileSizeBytes)} bytes)")
+        }
+        InfoRow("Date", java.text.SimpleDateFormat("d MMMM yyyy 'at' h:mm a", java.util.Locale.getDefault()).format(java.util.Date(entry.addedAt)))
+        InfoHeader("Media")
         InfoRow("Format", entry.formatBadge)
-        InfoRow("MIME Type", entry.mimeType)
-        InfoRow("Folder", entry.folderName)
-        if (entry.width > 0 && entry.height > 0) {
-          InfoRow("Resolution", "${entry.width} × ${entry.height}")
+        if (entry.width > 0 && entry.height > 0) InfoRow("Resolution", "${entry.width} x ${entry.height}")
+        if (entry.durationMs > 0L) InfoRow("Length", formatDuration(entry.durationMs))
+        streams.forEach { st ->
+          InfoHeader(st.title)
+          st.rows.forEach { (k, v) -> InfoRow(k, v) }
         }
-        if (entry.durationMs > 0L) {
-          InfoRow("Duration", formatDuration(entry.durationMs))
-        }
-        val sizeStr = formatFileSize(entry.fileSizeBytes)
-        if (sizeStr.isNotEmpty()) {
-          InfoRow("File Size", sizeStr)
-        }
-        InfoRow("Source", entry.uri)
       }
     },
     confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
@@ -548,20 +599,29 @@ fun MediaInfoDialog(entry: MediaEntryEntity, onDismiss: () -> Unit) {
 }
 
 @Composable
+private fun InfoHeader(text: String) {
+  Text(
+    text,
+    style = MaterialTheme.typography.titleMedium,
+    color = MaterialTheme.colorScheme.onSurface,
+    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+  )
+}
+
+@Composable
 private fun InfoRow(label: String, value: String) {
-  Column {
+  Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
     Text(
       text = label,
-      style = MaterialTheme.typography.labelSmall,
-      color = MaterialTheme.colorScheme.primary,
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.weight(0.4f),
     )
     Text(
       text = value,
-      style = MaterialTheme.typography.bodySmall,
-      fontWeight = FontWeight.Medium,
+      style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurface,
-      maxLines = 2,
-      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.weight(0.6f),
     )
   }
 }
