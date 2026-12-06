@@ -133,6 +133,8 @@ import com.example.ui.components.ImageViewerDialog
 import com.example.ui.components.MediaInfoDialog
 import com.example.ui.components.StartupSplashOverlay
 import com.example.ui.navigation.LibraryRoute
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import com.example.ui.navigation.PlayerRoute
 import com.example.ui.navigation.PlaylistsRoute
 import com.example.ui.navigation.StreamsRoute
@@ -334,13 +336,31 @@ private fun EncodalAppShell(
       title = { Text("Update available") },
       text = {
         Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
-          Text("${pendingUpdate.releaseTitle.ifBlank { pendingUpdate.latestTag }}")
-          if (pendingUpdate.releaseNotes.isNotBlank()) {
+          Text(
+            pendingUpdate.releaseTitle.ifBlank { pendingUpdate.latestTag },
+            style = MaterialTheme.typography.titleMedium,
+          )
+          Text(
+            buildString {
+              append(pendingUpdate.currentVersion)
+              append("  →  ")
+              append(pendingUpdate.latestTag)
+              if (pendingUpdate.apkSizeBytes > 0L) {
+                append("\nDownload size: ")
+                append(com.example.util.formatFileSize(pendingUpdate.apkSizeBytes))
+              }
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Text("What's new", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+          Column(
+            modifier =
+              Modifier.heightIn(max = 220.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())
+          ) {
             Text(
-              pendingUpdate.releaseNotes,
+              pendingUpdate.releaseNotes.ifBlank { "Bug fixes and improvements." },
               style = MaterialTheme.typography.bodySmall,
-              maxLines = 6,
-              overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
           }
           com.example.ui.components.UpdateActions(

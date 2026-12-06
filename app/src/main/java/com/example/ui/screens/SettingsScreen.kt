@@ -280,14 +280,19 @@ fun SettingsScreen(
                   style = MaterialTheme.typography.titleSmall,
                   color = ElectricCyan,
                 )
-                if (updateState.releaseNotes.isNotBlank()) {
+                if (updateState.apkSizeBytes > 0L) {
                   Text(
-                    updateState.releaseNotes,
+                    "Download size: ${com.example.util.formatFileSize(updateState.apkSizeBytes)}",
                     style = MaterialTheme.typography.bodySmall,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
                   )
                 }
+                Text("What's new", style = MaterialTheme.typography.labelLarge, color = ElectricCyan)
+                Text(
+                  updateState.releaseNotes.ifBlank { "Bug fixes and improvements." },
+                  style = MaterialTheme.typography.bodySmall,
+                  maxLines = 8,
+                  overflow = TextOverflow.Ellipsis,
+                )
                 com.example.ui.components.UpdateActions(
                   apkUrl = updateState.apkDownloadUrl,
                   releaseUrl = updateState.releaseUrl,

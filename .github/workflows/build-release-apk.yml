@@ -106,4 +106,5 @@ jobs:
           tag_name: v1.0-build-${{ github.run_number }}
           name: Encodal Player v1.0.${{ github.run_number }}
           body: Automated Android APK build #${{ github.run_number }} for Encodal Player. Download and install EncodalPlayer-v1.0.${{ github.run_number }}.apk on your Android device.
+          generate_release_notes: true
           files: EncodalPlayer-v1.0.${{ github.run_number }}.apk
