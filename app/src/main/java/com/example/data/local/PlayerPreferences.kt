@@ -65,6 +65,7 @@ data class PlayerSettings(
   val accentColor: Long = 0L,
   /** Multiplies every text size in the app (1.0 = system size). */
   val fontScale: Float = 0.92f,
+  val uiScale: Float = 1f,
   /** One of default, grotesk, mono, serif, sans, cursive. */
   val fontFamilyKey: String = "default",
   // List / view options dialog
@@ -139,6 +140,7 @@ class PlayerPreferences(private val context: Context) {
     val THEME_MODE = stringPreferencesKey("theme_mode")
     val ACCENT_COLOR = longPreferencesKey("accent_color")
     val FONT_SCALE = floatPreferencesKey("font_scale")
+    val UI_SCALE = floatPreferencesKey("ui_scale")
     val FONT_FAMILY = stringPreferencesKey("font_family")
     val LIST_VIEW_MODE = stringPreferencesKey("list_view_mode")
     val SHOW_LENGTH_ON_THUMB = booleanPreferencesKey("show_length_on_thumbnail")
@@ -194,6 +196,7 @@ class PlayerPreferences(private val context: Context) {
             ?: ThemeMode.ADAPTIVE,
         accentColor = prefs[Keys.ACCENT_COLOR] ?: 0L,
         fontScale = prefs[Keys.FONT_SCALE] ?: 0.92f,
+        uiScale = prefs[Keys.UI_SCALE] ?: 1f,
         fontFamilyKey = prefs[Keys.FONT_FAMILY] ?: "default",
         listViewMode =
           ListViewMode.entries.firstOrNull { it.name == prefs[Keys.LIST_VIEW_MODE] }
@@ -324,6 +327,10 @@ class PlayerPreferences(private val context: Context) {
 
   suspend fun setDecoderMode(mode: DecoderMode) {
     context.playerDataStore.edit { it[Keys.DECODER_MODE] = mode.name }
+  }
+
+  suspend fun setUiScale(scale: Float) {
+    context.playerDataStore.edit { it[Keys.UI_SCALE] = scale.coerceIn(0.7f, 1.15f) }
   }
 
   suspend fun setTextStyle(scale: Float, family: String) {

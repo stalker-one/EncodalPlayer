@@ -100,6 +100,7 @@ fun EncodalPlayerTheme(
   darkTheme: Boolean = true,
   accent: Color? = null,
   fontScale: Float = 1f,
+  uiScale: Float = 1f,
   fontFamilyKey: String = "default",
   content: @Composable () -> Unit,
 ) {
@@ -108,8 +109,9 @@ fun EncodalPlayerTheme(
 
   val typography = remember(fontFamilyKey) { EncodalTypography.withFamily(fontFamilyFor(fontFamilyKey)) }
   val baseDensity = LocalDensity.current
-  val baseDp = baseDensity.density
-  val userScale = fontScale
+  val baseDp = baseDensity.density * uiScale
+  // sp = dp-density x fontScale, so divide to keep text size independent of the interface size.
+  val userScale = fontScale / uiScale
   // Absolute, linear text scale (independent of the system font size, no non-linear curve).
   val scaled =
     remember(baseDp, userScale) {

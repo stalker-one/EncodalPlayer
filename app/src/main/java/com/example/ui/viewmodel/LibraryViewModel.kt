@@ -267,6 +267,10 @@ class LibraryViewModel(
     viewModelScope.launch { preferences.setThemeChoice(mode, accent) }
   }
 
+  fun setUiScale(scale: Float) {
+    viewModelScope.launch { preferences.setUiScale(scale) }
+  }
+
   fun setTextStyle(scale: Float, family: String) {
     viewModelScope.launch { preferences.setTextStyle(scale, family) }
   }
