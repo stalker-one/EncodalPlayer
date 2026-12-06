@@ -166,6 +166,29 @@ class PlaybackService : MediaSessionService() {
           it.skipSilenceEnabled = startupSettings?.skipSilence == true
         }
 
+    // If Android refuses audio focus when playback starts, the player silently stays paused.
+    // Play anyway (like VLC) by switching focus handling off for that session.
+    var startedPlaying = false
+    player.addListener(
+      object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+          if (isPlaying) startedPlaying = true
+        }
+
+        override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+          startedPlaying = false
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+          if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS &&
+              !startedPlaying) {
+            player.setAudioAttributes(audioAttributes, false)
+            player.play()
+          }
+        }
+      }
+    )
+
     PlayerSessionBridge.updateAudioSessionId(player.audioSessionId)
 
     player.addAnalyticsListener(
