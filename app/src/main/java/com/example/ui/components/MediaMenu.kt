@@ -5,11 +5,16 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Sync
 import com.example.data.local.MediaEntryEntity
 import com.example.data.repository.DeviceMediaFile
 import com.example.data.repository.MediaStoreItemType
@@ -24,6 +29,9 @@ enum class MediaMenuAction {
   DELETE,
   FAVORITE,
   ADD_TO_PLAYLIST,
+  PRIVATE,
+  SEND_TRANSFER,
+  DOWNLOAD_COPY,
 }
 
 /** What the ⋮ menu acts on: either a linked-library entry or a file found through MediaStore. */
@@ -59,21 +67,13 @@ fun mediaTargetOf(file: DeviceMediaFile) =
   )
 
 /**
- * Menu rows in the same order as the reference design: Convert, Share, Rename, Cut, Properties,
- * Delete. Convert and Cut only make sense for video; rename/delete only touch real device files.
+ * Menu rows in the same order as the reference design: Play, Favorites, Playlist, Rename, Cut,
+ * Private Folder, File Transfer, Download Copy, Properties, Recycle Bin. Share and extract-audio are
+ * kept as extras. Rename/cut/delete only touch real device files.
  */
 fun buildMediaMenu(target: MediaTarget, onAction: (MediaMenuAction) -> Unit): List<SheetAction> =
   buildList {
-    if (target.isVideo) {
-      add(SheetAction("Extract audio (M4A)", Icons.Outlined.Headphones) { onAction(MediaMenuAction.CONVERT) })
-    }
-    add(SheetAction("Share", Icons.Outlined.Share) { onAction(MediaMenuAction.SHARE) })
-    if (target.isDevice) {
-      add(SheetAction("Rename", Icons.Outlined.Edit) { onAction(MediaMenuAction.RENAME) })
-    }
-    if (target.isVideo && target.isDevice) {
-      add(SheetAction("Cut", Icons.Outlined.ContentCut) { onAction(MediaMenuAction.CUT) })
-    }
+    add(SheetAction("Play", Icons.Outlined.PlayArrow) { onAction(MediaMenuAction.PLAY) })
     if (!target.isDevice) {
       add(
         SheetAction(
@@ -83,12 +83,29 @@ fun buildMediaMenu(target: MediaTarget, onAction: (MediaMenuAction) -> Unit): Li
           onAction(MediaMenuAction.FAVORITE)
         }
       )
-      add(SheetAction("Add to Playlist", Icons.AutoMirrored.Filled.PlaylistAdd) { onAction(MediaMenuAction.ADD_TO_PLAYLIST) })
+      add(SheetAction("Add to Playlist", Icons.AutoMirrored.Outlined.PlaylistAdd) { onAction(MediaMenuAction.ADD_TO_PLAYLIST) })
+    }
+    if (target.isDevice) {
+      add(SheetAction("Rename", Icons.Outlined.Edit) { onAction(MediaMenuAction.RENAME) })
+    }
+    if (target.isVideo && target.isDevice) {
+      add(SheetAction("Cut / Trim Range", Icons.Outlined.ContentCut) { onAction(MediaMenuAction.CUT) })
+    }
+    if (target.isDevice) {
+      add(SheetAction("Move to Private Folder", Icons.Outlined.Lock) { onAction(MediaMenuAction.PRIVATE) })
+    }
+    add(SheetAction("Send via File Transfer", Icons.Outlined.Sync) { onAction(MediaMenuAction.SEND_TRANSFER) })
+    if (target.isDevice) {
+      add(SheetAction("Download Copy", Icons.Outlined.FileDownload) { onAction(MediaMenuAction.DOWNLOAD_COPY) })
+    }
+    add(SheetAction("Share", Icons.Outlined.Share) { onAction(MediaMenuAction.SHARE) })
+    if (target.isVideo) {
+      add(SheetAction("Extract audio (M4A)", Icons.Outlined.Headphones) { onAction(MediaMenuAction.CONVERT) })
     }
     add(SheetAction("Properties", Icons.Outlined.Info) { onAction(MediaMenuAction.PROPERTIES) })
     add(
       SheetAction(
-        if (target.isDevice) "Delete" else "Remove from Library",
+        if (target.isDevice) "Move to Recycle Bin" else "Remove from Library",
         Icons.Outlined.DeleteOutline,
         destructive = true,
       ) {

@@ -199,11 +199,9 @@ class PlayerViewModel(
       }
 
       override fun onPlayerError(error: PlaybackException) {
+        if (retryWithOtherFormat(error)) return
         _uiState.update {
-          it.copy(
-            isBuffering = false,
-            errorMessage = error.localizedMessage ?: "Unable to play this media stream or file",
-          )
+          it.copy(isBuffering = false, errorMessage = friendlyError(error))
         }
       }
     }
@@ -407,6 +405,56 @@ class PlayerViewModel(
     }
   }
 
+  /** How many alternative stream formats (HLS, DASH, SmoothStreaming) were tried per media id. */
+  private val formatRetries = mutableMapOf<String, Int>()
+
+  /**
+   * A network URL with no recognisable extension (e.g. /live/stream?id=7) may be HLS, DASH or
+   * SmoothStreaming rather than a plain file. Like VLC, try each in turn before giving up.
+   */
+  private fun retryWithOtherFormat(error: PlaybackException): Boolean {
+    val mc = controller ?: return false
+    val item = mc.currentMediaItem ?: return false
+    val formatProblem =
+      error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+        error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
+        error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED ||
+        error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED
+    if (!formatProblem) return false
+    val uri = item.localConfiguration?.uri?.toString().orEmpty()
+    if (!uri.startsWith("http", ignoreCase = true)) return false
+    val candidates = listOf(MimeTypes.APPLICATION_M3U8, MimeTypes.APPLICATION_MPD, MimeTypes.APPLICATION_SS)
+    val tried = formatRetries[item.mediaId] ?: 0
+    if (tried >= candidates.size) return false
+    formatRetries[item.mediaId] = tried + 1
+    val index = mc.currentMediaItemIndex
+    val position = mc.currentPosition
+    mc.replaceMediaItem(index, item.buildUpon().setMimeType(candidates[tried]).build())
+    mc.prepare()
+    mc.seekTo(index, position)
+    mc.play()
+    return true
+  }
+
+  private fun friendlyError(error: PlaybackException): String =
+    when (error.errorCode) {
+      PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ->
+        "This phone cannot decode this video (resolution, 10-bit or HDR profile too high). Try Settings > Decoder > SW."
+      PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+      PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+      PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ->
+        "No decoder is available for this video format. Try Settings > Decoder > HW+ or SW."
+      PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+      PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+        "Could not reach the stream. Check your connection."
+      PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
+        "The server refused this stream (it may need a login or has expired)."
+      PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+      PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED ->
+        "This file or stream format is not supported."
+      else -> error.localizedMessage ?: "Unable to play this media stream or file"
+    }
+
   private fun buildMediaItem(entry: MediaEntryEntity): MediaItem {
     val builder =
       MediaItem.Builder()
@@ -418,7 +466,10 @@ class PlayerViewModel(
             .setAlbumTitle(entry.folderName)
             .build()
         )
-    if (entry.mimeType.isNotBlank() && !entry.uri.startsWith("content://")) {
+    // Only force a MIME type when it is certain (HLS/DASH/audio). A guessed "video/mp4" for a
+    // network URL would stop HLS streams without a .m3u8 extension from being detected.
+    val guessedStream = entry.isStream && entry.mimeType == "video/mp4"
+    if (entry.mimeType.isNotBlank() && !entry.uri.startsWith("content://") && !guessedStream) {
       builder.setMimeType(entry.mimeType)
     }
     val subUri = entry.subtitleUri
