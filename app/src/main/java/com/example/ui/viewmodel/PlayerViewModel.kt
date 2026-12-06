@@ -374,6 +374,10 @@ class PlayerViewModel(
           val playlists = repository.playlistsWithItems.first()
           val playlistItems = playlists.firstOrNull { it.playlist.id == playlistId }?.items
           if (!playlistItems.isNullOrEmpty()) playlistItems else listOf(targetEntry)
+        } else if (!directUri.isNullOrBlank() &&
+          com.example.util.PendingQueue.siblings.any { it.contentUri == directUri }) {
+          val sib = com.example.util.PendingQueue.siblings
+          sib.map { f -> if (f.contentUri == directUri) targetEntry else f.toMediaEntryEntity() }
         } else {
           val sameGroup =
             if (targetEntry.isStream) allMedia.filter { it.isStream }

@@ -51,6 +51,9 @@ object GitHubUpdateChecker {
             "No published releases found yet on github.com/$cleanSlug"
           )
         }
+        if (status == 403 || status == 429) {
+          return@withContext fallbackCheck(cleanSlug)
+        }
         if (status !in 200..299) {
           return@withContext UpdateCheckResult.Error("GitHub API returned HTTP $status")
         }
@@ -76,41 +79,84 @@ object GitHubUpdateChecker {
           }
         }
 
-        val remoteBuild = parseBuildNumber(tagName)
-        val currentBuild = BuildConfig.VERSION_CODE
-        val currentVer = "v${BuildConfig.VERSION_NAME} (Build $currentBuild)"
-
-        if (remoteBuild != null && remoteBuild > currentBuild) {
-          UpdateCheckResult.UpdateAvailable(
-            currentVersion = currentVer,
-            latestTag = tagName,
-            releaseTitle = releaseName,
-            releaseNotes = releaseNotes,
-            releaseUrl = htmlUrl,
-            apkDownloadUrl = apkUrl,
-          )
-        } else if (remoteBuild == null && tagName.isNotBlank() && tagName != "v${BuildConfig.VERSION_NAME}") {
-          UpdateCheckResult.UpdateAvailable(
-            currentVersion = currentVer,
-            latestTag = tagName,
-            releaseTitle = releaseName,
-            releaseNotes = releaseNotes,
-            releaseUrl = htmlUrl,
-            apkDownloadUrl = apkUrl,
-          )
-        } else {
-          UpdateCheckResult.UpToDate(
-            currentVersion = currentVer,
-            latestTag = tagName.ifBlank { currentVer },
-            releaseUrl = htmlUrl,
-          )
-        }
+        buildResult(tagName, releaseName, releaseNotes, htmlUrl, apkUrl)
       } catch (e: Exception) {
         UpdateCheckResult.Error(e.localizedMessage ?: "Failed to reach GitHub Releases")
       } finally {
         connection?.disconnect()
       }
     }
+
+  private fun buildResult(
+    tagName: String,
+    releaseName: String,
+    releaseNotes: String,
+    htmlUrl: String,
+    apkUrl: String?,
+  ): UpdateCheckResult {
+      val remoteBuild = parseBuildNumber(tagName)
+      val currentBuild = BuildConfig.VERSION_CODE
+      val currentVer = "v${BuildConfig.VERSION_NAME} (Build $currentBuild)"
+
+      return if (remoteBuild != null && remoteBuild > currentBuild) {
+        UpdateCheckResult.UpdateAvailable(
+          currentVersion = currentVer,
+          latestTag = tagName,
+          releaseTitle = releaseName,
+          releaseNotes = releaseNotes,
+          releaseUrl = htmlUrl,
+          apkDownloadUrl = apkUrl,
+        )
+      } else if (remoteBuild == null && tagName.isNotBlank() && tagName != "v${BuildConfig.VERSION_NAME}") {
+        UpdateCheckResult.UpdateAvailable(
+          currentVersion = currentVer,
+          latestTag = tagName,
+          releaseTitle = releaseName,
+          releaseNotes = releaseNotes,
+          releaseUrl = htmlUrl,
+          apkDownloadUrl = apkUrl,
+        )
+      } else {
+        UpdateCheckResult.UpToDate(
+          currentVersion = currentVer,
+          latestTag = tagName.ifBlank { currentVer },
+          releaseUrl = htmlUrl,
+        )
+      }
+  }
+
+  /** Used when the REST API is rate limited: resolve the latest tag from the public releases redirect. */
+  private fun fallbackCheck(slug: String): UpdateCheckResult {
+    var c: HttpURLConnection? = null
+    return try {
+      c =
+        (URL("https://github.com/$slug/releases/latest").openConnection() as HttpURLConnection).apply {
+          instanceFollowRedirects = false
+          connectTimeout = 10_000
+          readTimeout = 10_000
+          setRequestProperty("User-Agent", "EncodalPlayer-Android/${BuildConfig.VERSION_NAME}")
+        }
+      c.responseCode
+      val location = c.getHeaderField("Location").orEmpty()
+      val tag = location.substringAfter("/tag/", "").substringBefore('?').trim()
+      if (tag.isBlank()) return UpdateCheckResult.Error("Could not determine the latest release")
+      val build = parseBuildNumber(tag)
+      val apk =
+        if (build != null) "https://github.com/$slug/releases/download/$tag/EncodalPlayer-v1.0.$build.apk"
+        else null
+      buildResult(
+        tag,
+        if (build != null) "Encodal Player v1.0.$build" else tag,
+        "",
+        "https://github.com/$slug/releases/tag/$tag",
+        apk,
+      )
+    } catch (e: Exception) {
+      UpdateCheckResult.Error(e.localizedMessage ?: "Failed to reach GitHub Releases")
+    } finally {
+      c?.disconnect()
+    }
+  }
 
   internal fun parseBuildNumber(tagName: String): Int? {
     val match = Regex("(\\d+)$").find(tagName.trim()) ?: return null
