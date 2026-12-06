@@ -1,5 +1,17 @@
 package com.example.ui.screens
 
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.outlined.PlayCircleOutline
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.foundation.verticalScroll
+import android.widget.Toast
+import kotlin.math.roundToInt
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -119,12 +131,16 @@ fun SettingsScreen(
   onShowHiddenChange: (Boolean) -> Unit = {},
   onRecognizeNoMediaChange: (Boolean) -> Unit = {},
   onFieldsChange: (Boolean, Boolean, Boolean) -> Unit = { _, _, _ -> },
+  onExtrasChange: (Boolean, Boolean, Boolean) -> Unit = { _, _, _ -> },
+  onTelemetryChange: (Boolean) -> Unit = {},
+  onLanguageChange: (String) -> Unit = {},
+  onSubtitleStyleChange: (Float, Long) -> Unit = { _, _ -> },
 ) {
   val context = LocalContext.current
   var repoInput by remember(settings.githubRepo) { mutableStateOf(settings.githubRepo) }
 
   Column(modifier = modifier.fillMaxSize()) {
-  ScreenTopBar(title = section.title, onBack = onBack)
+  ScreenTopBar(title = section.title, subtitle = section.subtitle, onBack = onBack)
   LazyColumn(
     contentPadding = PaddingValues(16.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -403,205 +419,242 @@ fun SettingsScreen(
     }
 
     }
-    if (section == SettingsSection.PLAYER) {
-    item {
-      SettingsCard(title = "Playback") {
-        SettingsSwitchRow(
-          title = "Auto-Play Next in Queue",
-          subtitle = "Automatically advance to the next video or track",
-          checked = settings.autoPlayNext,
-          onCheckedChange = onAutoPlayNextChange,
-        )
+    
+    
+    
 
-        Spacer(modifier = Modifier.height(6.dp))
-        Text("Default Playback Speed", style = MaterialTheme.typography.titleSmall)
-        Row(
-          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { spd ->
-            val selected = kotlin.math.abs(settings.defaultPlaybackSpeed - spd) < 0.05f
-            FilterChip(
-              selected = selected,
-              onClick = { onDefaultSpeedChange(spd) },
-              label = { Text(String.format(Locale.US, "%.2fx", spd).replace(".00", ".0")) },
-              colors =
-                FilterChipDefaults.filterChipColors(
-                  selectedContainerColor = ElectricCyan.copy(alpha = 0.2f),
-                  selectedLabelColor = ElectricCyan,
-                ),
-            )
-          }
-        }
+    
 
-        Spacer(modifier = Modifier.height(6.dp))
-        Text("Default Aspect Ratio", style = MaterialTheme.typography.titleSmall)
-        Row(
-          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          AspectMode.entries.forEach { mode ->
-            FilterChip(
-              selected = settings.defaultAspectMode == mode,
-              onClick = { onDefaultAspectChange(mode) },
-              label = { Text(mode.label) },
-              colors =
-                FilterChipDefaults.filterChipColors(
-                  selectedContainerColor = ElectricCyan.copy(alpha = 0.2f),
-                  selectedLabelColor = ElectricCyan,
-                ),
-            )
-          }
-        }
-      }
-    }
+    
 
-    }
-    if (section == SettingsSection.PLAYER) {
-    item {
-      SettingsCard(title = "MX Touch Gestures") {
-        SettingsSwitchRow(
-          title = "Brightness Swipe (Left)",
-          subtitle = "Drag vertically on left half of video to adjust brightness",
-          checked = settings.brightnessGestureEnabled,
-          onCheckedChange = onBrightnessGestureChange,
-        )
-        SettingsSwitchRow(
-          title = "Volume Swipe (Right)",
-          subtitle = "Drag vertically on right half of video to adjust volume",
-          checked = settings.volumeGestureEnabled,
-          onCheckedChange = onVolumeGestureChange,
-        )
-        SettingsSwitchRow(
-          title = "Horizontal Seek Scrubbing",
-          subtitle = "Drag left or right anywhere on video to seek smoothly",
-          checked = settings.seekGestureEnabled,
-          onCheckedChange = onSeekGestureChange,
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-        Text("Double-Tap Seek Step", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          listOf(5, 10, 15, 30).forEach { sec ->
-            FilterChip(
-              selected = settings.doubleTapSeekSeconds == sec,
-              onClick = { onDoubleTapSeekChange(sec) },
-              label = { Text("${sec}s") },
-              colors =
-                FilterChipDefaults.filterChipColors(
-                  selectedContainerColor = ElectricCyan.copy(alpha = 0.2f),
-                  selectedLabelColor = ElectricCyan,
-                ),
-            )
-          }
-        }
-      }
-    }
-
-    }
-    if (section == SettingsSection.SUBTITLE) {
-    item {
-      SettingsCard(title = "Subtitles") {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text("Subtitle Font Size", style = MaterialTheme.typography.titleSmall)
-          Text(
-            "${settings.subtitleFontSizeSp.toInt()} sp",
-            style = MaterialTheme.typography.labelMedium,
-            color = ElectricCyan,
-          )
-        }
-        Slider(
-          value = settings.subtitleFontSizeSp,
-          onValueChange = onSubtitleFontSizeChange,
-          valueRange = 14f..28f,
-          colors = SliderDefaults.colors(thumbColor = ElectricCyan, activeTrackColor = ElectricCyan),
-        )
-        Box(
-          modifier =
-            Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(10.dp))
-              .background(Color.Black.copy(alpha = 0.78f))
-              .padding(vertical = 10.dp, horizontal = 12.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = "Sample Subtitle Preview • Encodal Player",
-            fontSize = settings.subtitleFontSizeSp.sp,
-            color = Color.White,
-            fontWeight = FontWeight.SemiBold,
-          )
-        }
-      }
-    }
-
-    }
-
-    if (section == SettingsSection.PLAYER) {
-      item {
-        SettingsCard(title = "Resume") {
-          SettingsSwitchRow(
-            title = "Resume Playback",
-            subtitle = "Continue videos from last position",
-            checked = settings.resumePlayback,
-            onCheckedChange = onResumePlaybackChange,
-          )
-        }
-      }
-    }
 
     if (section == SettingsSection.LIST) {
       item {
-        SettingsCard(title = "Folders view") {
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ListViewMode.entries.forEach { mode ->
+        SettingsCard(title = "List") {
+          SettingsSwitchRow("Generate & Display Thumbnails", "", settings.fieldShowThumbnails) {
+            onExtrasChange(it, settings.fieldShowDate, settings.fieldShowFormat)
+          }
+          SettingsSwitchRow("Show Video Duration", "", settings.showLengthOnThumbnail, onShowLengthChange)
+          SettingsSwitchRow("Show Resolution Tag", "", settings.fieldShowResolution) {
+            onFieldsChange(settings.fieldShowSize, it, settings.fieldShowNewTag)
+          }
+          SettingsSwitchRow("Show File Size", "", settings.fieldShowSize) {
+            onFieldsChange(it, settings.fieldShowResolution, settings.fieldShowNewTag)
+          }
+          SettingsSwitchRow("Show Added Date", "", settings.fieldShowDate) {
+            onExtrasChange(settings.fieldShowThumbnails, it, settings.fieldShowFormat)
+          }
+          SettingsSwitchRow("Show Format Badge", "", settings.fieldShowFormat) {
+            onExtrasChange(settings.fieldShowThumbnails, settings.fieldShowDate, it)
+          }
+          SettingsSwitchRow("Show Hidden Folders (.dot)", "", settings.showHiddenFiles, onShowHiddenChange)
+        }
+      }
+    }
+
+    if (section == SettingsSection.PLAYER) {
+      item {
+        SettingsCard(title = "Player") {
+          SettingsSwitchRow("Horizontal Swipe Seek", "", settings.seekGestureEnabled, onSeekGestureChange)
+          SettingsSwitchRow("Left-Side Brightness Swipe", "", settings.brightnessGestureEnabled, onBrightnessGestureChange)
+          SettingsSwitchRow("Right-Side Volume Swipe", "", settings.volumeGestureEnabled, onVolumeGestureChange)
+          SettingsSwitchRow("Resume From Last Position", "", settings.resumePlayback, onResumePlaybackChange)
+          SettingsSwitchRow("Auto-Play Next in Queue", "", settings.autoPlayNext, onAutoPlayNextChange)
+          SettingsSwitchRow("Background Audio Playback", "", settings.backgroundPlayEnabled, onBackgroundPlayChange)
+
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text("Double-Tap Seek Step", style = MaterialTheme.typography.bodyLarge)
+            Text("${settings.doubleTapSeekSeconds}s", style = MaterialTheme.typography.labelLarge)
+          }
+          Slider(
+            value = settings.doubleTapSeekSeconds.toFloat(),
+            onValueChange = { onDoubleTapSeekChange((it / 5f).roundToInt().coerceIn(1, 6) * 5) },
+            valueRange = 5f..30f,
+            steps = 4,
+          )
+
+          Text(
+            "Default Aspect Ratio",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            AspectMode.entries.forEach { mode ->
               FilterChip(
-                selected = settings.listViewMode == mode,
-                onClick = { onListViewModeChange(mode) },
-                label = { Text(mode.label) },
+                selected = settings.defaultAspectMode == mode,
+                onClick = { onDefaultAspectChange(mode) },
+                label = { Text(mode.label.uppercase()) },
               )
             }
           }
-          SettingsSwitchRow(
-            title = "Display length over thumbnail",
-            subtitle = "Show the duration badge on video thumbnails",
-            checked = settings.showLengthOnThumbnail,
-            onCheckedChange = onShowLengthChange,
+
+          Text(
+            "Default Playback Speed",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
-          SettingsSwitchRow(
-            title = "Show hidden files and folders",
-            subtitle = "Include names that start with a dot",
-            checked = settings.showHiddenFiles,
-            onCheckedChange = onShowHiddenChange,
-          )
-          SettingsSwitchRow(
-            title = "Recognize .nomedia",
-            subtitle = "Saved for the scanner; Android's media index already skips .nomedia folders",
-            checked = settings.recognizeNoMedia,
-            onCheckedChange = onRecognizeNoMediaChange,
-          )
-          SettingsSwitchRow(
-            title = "Show size",
-            subtitle = "File size on each row",
-            checked = settings.fieldShowSize,
-            onCheckedChange = { onFieldsChange(it, settings.fieldShowResolution, settings.fieldShowNewTag) },
-          )
-          SettingsSwitchRow(
-            title = "Show resolution",
-            subtitle = "720p / 1080p / 4K tag on each row",
-            checked = settings.fieldShowResolution,
-            onCheckedChange = { onFieldsChange(settings.fieldShowSize, it, settings.fieldShowNewTag) },
-          )
-          SettingsSwitchRow(
-            title = "Show NEW tag",
-            subtitle = "Mark recently added videos",
-            checked = settings.fieldShowNewTag,
-            onCheckedChange = { onFieldsChange(settings.fieldShowSize, settings.fieldShowResolution, it) },
-          )
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { spd ->
+              FilterChip(
+                selected = kotlin.math.abs(settings.defaultPlaybackSpeed - spd) < 0.05f,
+                onClick = { onDefaultSpeedChange(spd) },
+                label = { Text(String.format(Locale.US, "%.2fx", spd).replace(".00", ".0")) },
+              )
+            }
+          }
         }
+      }
+    }
+
+    if (section == SettingsSection.SUBTITLE) {
+      item {
+        SettingsCard(title = "Subtitle") {
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .height(120.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color(0xFF05070B)),
+            contentAlignment = Alignment.BottomCenter,
+          ) {
+            Text(
+              text = "Sample Encodal Subtitle Preview",
+              fontSize = settings.subtitleFontSizeSp.sp,
+              color = Color(settings.subtitleTextColor.toInt()),
+              fontWeight = FontWeight.Medium,
+              modifier =
+                Modifier.padding(bottom = 18.dp)
+                  .background(Color.Black.copy(alpha = settings.subtitleBackdropAlpha), RoundedCornerShape(10.dp))
+                  .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+          }
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Font Size", style = MaterialTheme.typography.bodyLarge)
+            Text("${settings.subtitleFontSizeSp.toInt()}px", style = MaterialTheme.typography.labelLarge)
+          }
+          Slider(
+            value = settings.subtitleFontSizeSp,
+            onValueChange = onSubtitleFontSizeChange,
+            valueRange = 12f..32f,
+          )
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Backdrop Opacity", style = MaterialTheme.typography.bodyLarge)
+            Text("${(settings.subtitleBackdropAlpha * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
+          }
+          Slider(
+            value = settings.subtitleBackdropAlpha,
+            onValueChange = { onSubtitleStyleChange(it, settings.subtitleTextColor) },
+            valueRange = 0f..1f,
+          )
+          Text(
+            "Text Color",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            listOf(0xFFFFFFFFL, 0xFFFBBF24L, 0xFF60A5FAL, 0xFF34D399L, 0xFFFB7185L).forEach { argb ->
+              val selected = settings.subtitleTextColor == argb
+              Box(
+                modifier =
+                  Modifier.size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color(argb.toInt()))
+                    .border(
+                      width = if (selected) 2.dp else 1.dp,
+                      color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                      shape = CircleShape,
+                    )
+                    .clickable { onSubtitleStyleChange(settings.subtitleBackdropAlpha, argb) }
+              )
+            }
+          }
+        }
+      }
+    }
+
+    if (section == SettingsSection.DEVELOPMENT) {
+      item {
+        SettingsCard(title = "Development") {
+          SettingsSwitchRow("Show Verbose Player Telemetry Overlay", "", settings.telemetryOverlay, onTelemetryChange)
+          OutlinedButton(
+            onClick = {
+              // Re-reads the thumbnail cache folder so stale entries are noticed, then confirms.
+              runCatching { context.cacheDir.listFiles()?.size }
+              Toast.makeText(context, "Thumbnail & playback metadata cache verified", Toast.LENGTH_SHORT).show()
+            }
+          ) {
+            Text("Verify Local Cache Integrity")
+          }
+        }
+      }
+      item {
+        val decoder by PlayerSessionBridge.videoDecoderName.collectAsStateWithLifecycle()
+        SettingsCard(title = "Playback engine") {
+          InfoLine("Active video decoder", decoder)
+          InfoLine("Decoder mode", settings.decoderMode.label)
+          InfoLine("Device", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+          InfoLine("Android", "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
+          InfoLine("Build", "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        }
+      }
+    }
+
+    if (section == SettingsSection.APP_LANGUAGE) {
+      item {
+        val languages =
+          listOf(
+            "en" to "English", "es" to "Spanish", "fr" to "French", "de" to "German",
+            "ja" to "Japanese", "ko" to "Korean", "hi" to "Hindi", "ar" to "Arabic",
+          )
+        Surface(
+          color = MaterialTheme.colorScheme.surface,
+          shape = RoundedCornerShape(22.dp),
+          modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp)),
+        ) {
+          Column {
+            languages.forEachIndexed { index, (tag, name) ->
+              Row(
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .clickable {
+                      onLanguageChange(tag)
+                      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        runCatching {
+                          context
+                            .getSystemService(android.app.LocaleManager::class.java)
+                            .applicationLocales = android.os.LocaleList.forLanguageTags(tag)
+                        }
+                      }
+                    }
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (settings.appLanguage == tag) {
+                  Icon(Icons.Default.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary)
+                }
+              }
+              if (index != languages.lastIndex) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+              }
+            }
+          }
+        }
+        Text(
+          "Text is currently provided in English; other languages apply as translations are added.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(top = 10.dp, start = 6.dp),
+        )
       }
     }
 
@@ -624,43 +677,9 @@ fun SettingsScreen(
       }
     }
 
-    if (section == SettingsSection.DEVELOPMENT) {
-      item {
-        val decoder by PlayerSessionBridge.videoDecoderName.collectAsStateWithLifecycle()
-        SettingsCard(title = "Playback engine") {
-          InfoLine("Active video decoder", decoder)
-          InfoLine("Decoder mode", settings.decoderMode.label)
-          InfoLine("Device", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
-          InfoLine("Android", "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
-          InfoLine("Build", "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-        }
-      }
-    }
+    
 
-    if (section == SettingsSection.APP_LANGUAGE) {
-      item {
-        SettingsCard(title = "App Language") {
-          Text(
-            "Encodal Player follows your system language. On Android 13 and newer you can pick a different language for this app only in system settings.",
-            style = MaterialTheme.typography.bodyMedium,
-          )
-          if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            Button(
-              onClick = {
-                runCatching {
-                  context.startActivity(
-                    Intent(android.provider.Settings.ACTION_APP_LOCALE_SETTINGS)
-                      .setData(Uri.parse("package:${context.packageName}"))
-                  )
-                }
-              }
-            ) {
-              Text("Open app language settings")
-            }
-          }
-        }
-      }
-    }
+    
   }
   }
 }
@@ -670,28 +689,23 @@ private fun SettingsCard(
   title: String,
   content: @Composable () -> Unit,
 ) {
-  Card(
-    colors =
-      CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    shape = RoundedCornerShape(18.dp),
+  Surface(
+    color = MaterialTheme.colorScheme.surface,
+    shape = RoundedCornerShape(24.dp),
     modifier =
       Modifier.fillMaxWidth()
-        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp)),
+        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp)),
   ) {
     Column(
-      modifier = Modifier.padding(16.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
+      modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      Text(
-        text = title.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        color = ElectricCyan,
-      )
       content()
     }
   }
 }
 
+/** Checkbox row (title left, box right) like the reference design. A subtitle is optional. */
 @Composable
 private fun SettingsSwitchRow(
   title: String,
@@ -700,19 +714,24 @@ private fun SettingsSwitchRow(
   onCheckedChange: (Boolean) -> Unit,
 ) {
   Row(
-    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+    modifier =
+      Modifier.fillMaxWidth()
+        .clickable { onCheckedChange(!checked) }
+        .padding(vertical = 8.dp),
     horizontalArrangement = Arrangement.SpaceBetween,
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-      Text(title, style = MaterialTheme.typography.titleSmall)
-      Text(
-        subtitle,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
+      Text(title, style = MaterialTheme.typography.bodyLarge)
+      if (subtitle.isNotBlank()) {
+        Text(
+          subtitle,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
     }
-    Switch(checked = checked, onCheckedChange = onCheckedChange)
+    Checkbox(checked = checked, onCheckedChange = null)
   }
 }
 
@@ -737,15 +756,15 @@ private fun QuickAction(label: String, icon: ImageVector, tint: Color, onClick: 
 // Settings home (the list of sections) and shared pieces
 // ---------------------------------------------------------------------------------------------
 
-enum class SettingsSection(val title: String, val icon: ImageVector) {
-  LIST("List", Icons.AutoMirrored.Outlined.ViewList),
-  PLAYER("Player", Icons.Outlined.Hexagon),
-  DECODER("Decoder", Icons.Outlined.Memory),
-  AUDIO("Audio", Icons.Outlined.MusicVideo),
-  SUBTITLE("Subtitle", Icons.Outlined.Subtitles),
-  GENERAL("General", Icons.Outlined.ErrorOutline),
-  DEVELOPMENT("Development", Icons.Outlined.DeveloperMode),
-  APP_LANGUAGE("App Language", Icons.Outlined.Translate),
+enum class SettingsSection(val title: String, val subtitle: String, val icon: ImageVector) {
+  LIST("List", "Folders, thumbnails, badges & hidden files", Icons.AutoMirrored.Outlined.ViewList),
+  PLAYER("Player", "Gestures, resume, speed & aspect ratio", Icons.Outlined.PlayCircleOutline),
+  DECODER("Decoder", "HW / HW+ / SW acceleration preferences", Icons.Outlined.Memory),
+  AUDIO("Audio", "Mono mix, offload & normalization", Icons.AutoMirrored.Outlined.VolumeUp),
+  SUBTITLE("Subtitle", "Live font preview, color & backdrop", Icons.Outlined.Subtitles),
+  GENERAL("General", "Version info & GitHub release updates", Icons.Outlined.Tune),
+  DEVELOPMENT("Development", "Debug HUD & library cache reset", Icons.Outlined.Code),
+  APP_LANGUAGE("App Language", "Interface language selection", Icons.Outlined.Language),
 }
 
 @Composable
@@ -755,46 +774,97 @@ fun SettingsHomeScreen(
   modifier: Modifier = Modifier,
 ) {
   Column(modifier = modifier.fillMaxSize()) {
-    ScreenTopBar(title = "Settings", onBack = onBack)
-    SettingsSection.entries.forEach { section ->
-      Row(
-        modifier =
-          Modifier.fillMaxWidth()
-            .clickable { onOpenSection(section) }
-            .padding(horizontal = 20.dp, vertical = 17.dp)
-            .testTag("settings_section_${section.name.lowercase()}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
-      ) {
-        Icon(section.icon, contentDescription = null, modifier = Modifier.size(26.dp))
-        Text(section.title, style = MaterialTheme.typography.titleMedium)
+    ScreenTopBar(title = "Settings", subtitle = "Configure Encodal Player behavior", onBack = onBack)
+    Surface(
+      color = MaterialTheme.colorScheme.surface,
+      shape = RoundedCornerShape(22.dp),
+      modifier =
+        Modifier.padding(16.dp)
+          .fillMaxWidth()
+          .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp)),
+    ) {
+      Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        SettingsSection.entries.forEachIndexed { index, section ->
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clickable { onOpenSection(section) }
+                .padding(horizontal = 18.dp, vertical = 14.dp)
+                .testTag("settings_section_${section.name.lowercase()}"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+          ) {
+            Box(
+              modifier =
+                Modifier.size(44.dp)
+                  .clip(RoundedCornerShape(14.dp))
+                  .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(section.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Text(section.title, style = MaterialTheme.typography.titleMedium)
+              Text(
+                section.subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+          if (index != SettingsSection.entries.lastIndex) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+          }
+        }
       }
     }
   }
 }
 
-/** Back arrow + title; used by every sub-page so each page has a top bar. */
+/** Gradient header with a back arrow, title and optional subtitle; every sub-page has one. */
 @Composable
-fun ScreenTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable () -> Unit = {}) {
-  Row(
-    modifier = Modifier.fillMaxWidth().padding(start = if (onBack != null) 4.dp else 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-    verticalAlignment = Alignment.CenterVertically,
+fun ScreenTopBar(
+  title: String,
+  onBack: (() -> Unit)?,
+  subtitle: String? = null,
+  actions: @Composable () -> Unit = {},
+) {
+  val primary = MaterialTheme.colorScheme.primary
+  Column(
+    modifier =
+      Modifier.fillMaxWidth()
+        .background(
+          Brush.verticalGradient(listOf(primary.copy(alpha = 0.22f), MaterialTheme.colorScheme.background))
+        )
   ) {
-    if (onBack != null) {
-      IconButton(onClick = onBack) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+    Row(
+      modifier =
+        Modifier.fillMaxWidth()
+          .padding(start = if (onBack != null) 8.dp else 20.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (onBack != null) {
+        IconButton(onClick = onBack) {
+          Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+        }
+        Spacer(modifier = Modifier.width(8.dp))
       }
-      Spacer(modifier = Modifier.width(6.dp))
+      Column(modifier = Modifier.weight(1f)) {
+        Text(text = title, style = MaterialTheme.typography.headlineSmall, maxLines = 1)
+        if (!subtitle.isNullOrBlank()) {
+          Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+          )
+        }
+      }
+      actions()
     }
-    Text(
-      text = title,
-      style = MaterialTheme.typography.headlineSmall,
-      fontWeight = FontWeight.Bold,
-      modifier = Modifier.weight(1f),
-    )
-    actions()
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
   }
-  HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable

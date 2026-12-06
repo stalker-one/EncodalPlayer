@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -193,6 +194,9 @@ fun VideoListRow(
   showResolution: Boolean = true,
   showNewTag: Boolean = true,
   showLength: Boolean = true,
+  showThumbnail: Boolean = true,
+  showDate: Boolean = false,
+  showFormat: Boolean = true,
 ) {
   val isNew = remember(entry.addedAt) { System.currentTimeMillis() - entry.addedAt < NEW_WINDOW_MS }
   val sizeText = remember(entry.fileSizeBytes) { formatFileSize(entry.fileSizeBytes) }
@@ -213,11 +217,20 @@ fun VideoListRow(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Box(modifier = Modifier.width(112.dp).aspectRatio(16f / 9f)) {
-        MediaThumbnailBox(
-          entry = entry,
-          showFormatBadge = false,
-          modifier = Modifier.fillMaxSize(),
-        )
+        if (showThumbnail) {
+          MediaThumbnailBox(
+            entry = entry,
+            showFormatBadge = false,
+            modifier = Modifier.fillMaxSize(),
+          )
+        } else {
+          Box(
+            modifier =
+              Modifier.fillMaxSize()
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+          )
+        }
         if (showLength && entry.durationMs > 0L) {
           Text(
             text = com.example.util.formatDuration(entry.durationMs),
@@ -248,10 +261,22 @@ fun VideoListRow(
           if (showResolution) {
             entry.resolutionLabel?.let { Tag(text = it, color = CobaltBlue, textColor = ElectricCyan) }
           }
+          if (showFormat) {
+            val format = entry.mimeType.substringAfter('/', "").uppercase().take(6)
+            if (format.isNotBlank()) Tag(text = format, color = MaterialTheme.colorScheme.outline, textColor = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
           if (isNew && showNewTag) Tag(text = "NEW", color = MintAccent, textColor = MintAccent)
           if (showSize && sizeText.isNotEmpty()) {
             Text(
               text = sizeText,
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+            )
+          }
+          if (showDate && entry.addedAt > 0L) {
+            Text(
+              text = remember(entry.addedAt) { java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(java.util.Date(entry.addedAt)) },
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               maxLines = 1,
@@ -321,25 +346,39 @@ fun MediaActionsSheet(
   title: String,
   actions: List<SheetAction>,
   onDismiss: () -> Unit,
+  subtitle: String? = null,
 ) {
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
   ) {
-    Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
+    Column(
+      modifier =
+        Modifier.fillMaxWidth()
+          .navigationBarsPadding()
+          .padding(bottom = 12.dp)
+          .verticalScroll(androidx.compose.foundation.rememberScrollState())
+    ) {
       Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(
-          text = title,
-          style = MaterialTheme.typography.titleSmall,
-          fontWeight = FontWeight.Bold,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          if (!subtitle.isNullOrBlank()) {
+            Text(
+              text = subtitle,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
         IconButton(onClick = onDismiss) {
           Icon(Icons.Default.Close, contentDescription = "Close")
         }
@@ -347,7 +386,7 @@ fun MediaActionsSheet(
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
       actions.forEach { action ->
         val tint =
-          if (action.destructive) MaterialTheme.colorScheme.error else ElectricCyan
+          if (action.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
         Row(
           modifier =
             Modifier.fillMaxWidth()
@@ -367,6 +406,10 @@ fun MediaActionsSheet(
             color = if (action.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
           )
         }
+        HorizontalDivider(
+          color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+          modifier = Modifier.padding(horizontal = 20.dp),
+        )
       }
       Spacer(modifier = Modifier.height(4.dp))
     }

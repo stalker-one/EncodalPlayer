@@ -294,7 +294,7 @@ fun PlayerScreen(
             ),
       ) {
         Surface(
-          color = Color.Black.copy(alpha = 0.72f),
+          color = Color.Black.copy(alpha = uiState.settings.subtitleBackdropAlpha),
           shape = RoundedCornerShape(8.dp),
         ) {
           Text(
@@ -302,7 +302,7 @@ fun PlayerScreen(
             fontSize = uiState.settings.subtitleFontSizeSp.sp,
             lineHeight = (uiState.settings.subtitleFontSizeSp + 6f).sp,
             fontWeight = FontWeight.SemiBold,
-            color = Color.White,
+            color = Color(uiState.settings.subtitleTextColor.toInt()),
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
           )

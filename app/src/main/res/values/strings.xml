@@ -4,7 +4,7 @@
     <string name="nav_playlists">Music</string>
     <string name="nav_transfer">Transfer</string>
     <string name="nav_me">Me</string>
-    <string name="nav_streams">Watch</string>
+    <string name="nav_streams">Streams</string>
     <string name="nav_settings">Me</string>
     <string name="action_pick_videos">Media &amp; Photos</string>
     <string name="action_open_files">Open Files</string>

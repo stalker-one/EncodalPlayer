@@ -320,7 +320,7 @@ fun RecycleBinScreen(
   }
 
   Column(modifier = modifier.fillMaxSize()) {
-    ScreenTopBar(title = "Recycle Bin", onBack = onBack)
+    ScreenTopBar(title = "Recycle Bin", subtitle = "Restore or permanently delete", onBack = onBack)
     if (!RecycleBin.supported) {
       EmptyState(
         Icons.Outlined.Delete,
@@ -517,7 +517,7 @@ fun CloudDriveScreen(
   modifier: Modifier = Modifier,
 ) {
   Column(modifier = modifier.fillMaxSize()) {
-    ScreenTopBar(title = "Cloud Drive", onBack = onBack)
+    ScreenTopBar(title = "Cloud Drive", subtitle = "Open your cloud storage", onBack = onBack)
     LazyColumn(
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -566,7 +566,7 @@ fun CloudDriveScreen(
 @Composable
 fun PopupPlayScreen(autoPip: Boolean, onAutoPipChange: (Boolean) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
   Column(modifier = modifier.fillMaxSize()) {
-    ScreenTopBar(title = "Custom Pop-up Play", onBack = onBack)
+    ScreenTopBar(title = "Custom Pop-up Play", subtitle = "Floating window playback", onBack = onBack)
     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp), shadowElevation = 1.dp) {
         Row(
@@ -614,7 +614,7 @@ fun MediaManagerScreen(
     }
 
   Column(modifier = modifier.fillMaxSize()) {
-    ScreenTopBar(title = "Media Manager", onBack = onBack)
+    ScreenTopBar(title = "Media Manager", subtitle = "Storage and duplicate cleanup", onBack = onBack)
     LazyColumn(
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),

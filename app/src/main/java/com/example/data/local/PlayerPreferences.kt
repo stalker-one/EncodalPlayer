@@ -79,6 +79,14 @@ data class PlayerSettings(
   val uiFilter: String = "",
   val uiGridMode: Boolean = false,
   val uiFoldersView: Boolean = true,
+  val fieldShowThumbnails: Boolean = true,
+  val fieldShowDate: Boolean = false,
+  val fieldShowFormat: Boolean = true,
+  val telemetryOverlay: Boolean = false,
+  val appLanguage: String = "en",
+  val subtitleBackdropAlpha: Float = 0.65f,
+  /** ARGB of the subtitle text. */
+  val subtitleTextColor: Long = 0xFFFFFFFFL,
   // Me page features
   val privatePin: String = "",
   val autoPip: Boolean = true,
@@ -139,6 +147,13 @@ class PlayerPreferences(private val context: Context) {
     val UI_FILTER = stringPreferencesKey("ui_filter")
     val UI_GRID = booleanPreferencesKey("ui_grid")
     val UI_FOLDERS_VIEW = booleanPreferencesKey("ui_folders_view")
+    val FIELD_THUMBS = booleanPreferencesKey("field_thumbs")
+    val FIELD_DATE = booleanPreferencesKey("field_date")
+    val FIELD_FORMAT = booleanPreferencesKey("field_format")
+    val TELEMETRY = booleanPreferencesKey("telemetry_overlay")
+    val APP_LANGUAGE = stringPreferencesKey("app_language")
+    val SUB_ALPHA = floatPreferencesKey("subtitle_backdrop_alpha")
+    val SUB_COLOR = longPreferencesKey("subtitle_text_color")
     val PRIVATE_PIN = stringPreferencesKey("private_pin")
     val AUTO_PIP = booleanPreferencesKey("auto_pip")
   }
@@ -187,6 +202,13 @@ class PlayerPreferences(private val context: Context) {
         uiFilter = prefs[Keys.UI_FILTER] ?: "",
         uiGridMode = prefs[Keys.UI_GRID] ?: false,
         uiFoldersView = prefs[Keys.UI_FOLDERS_VIEW] ?: true,
+        fieldShowThumbnails = prefs[Keys.FIELD_THUMBS] ?: true,
+        fieldShowDate = prefs[Keys.FIELD_DATE] ?: false,
+        fieldShowFormat = prefs[Keys.FIELD_FORMAT] ?: true,
+        telemetryOverlay = prefs[Keys.TELEMETRY] ?: false,
+        appLanguage = prefs[Keys.APP_LANGUAGE] ?: "en",
+        subtitleBackdropAlpha = prefs[Keys.SUB_ALPHA] ?: 0.65f,
+        subtitleTextColor = prefs[Keys.SUB_COLOR] ?: 0xFFFFFFFFL,
         privatePin = prefs[Keys.PRIVATE_PIN] ?: "",
         autoPip = prefs[Keys.AUTO_PIP] ?: true,
       )
@@ -325,6 +347,29 @@ class PlayerPreferences(private val context: Context) {
       it[Keys.FIELD_SIZE] = size
       it[Keys.FIELD_RESOLUTION] = resolution
       it[Keys.FIELD_NEW_TAG] = newTag
+    }
+  }
+
+  suspend fun setFieldExtras(thumbnails: Boolean, date: Boolean, format: Boolean) {
+    context.playerDataStore.edit {
+      it[Keys.FIELD_THUMBS] = thumbnails
+      it[Keys.FIELD_DATE] = date
+      it[Keys.FIELD_FORMAT] = format
+    }
+  }
+
+  suspend fun setTelemetryOverlay(enabled: Boolean) {
+    context.playerDataStore.edit { it[Keys.TELEMETRY] = enabled }
+  }
+
+  suspend fun setAppLanguage(tag: String) {
+    context.playerDataStore.edit { it[Keys.APP_LANGUAGE] = tag }
+  }
+
+  suspend fun setSubtitleStyle(backdropAlpha: Float, textColor: Long) {
+    context.playerDataStore.edit {
+      it[Keys.SUB_ALPHA] = backdropAlpha
+      it[Keys.SUB_COLOR] = textColor
     }
   }
 

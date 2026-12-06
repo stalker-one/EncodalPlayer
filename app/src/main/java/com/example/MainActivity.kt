@@ -21,6 +21,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Sensors
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.SyncAlt
@@ -366,9 +374,10 @@ private fun EncodalAppShell(
 
   val tabs =
     listOf(
-      TopLevelTab(LibraryRoute, R.string.nav_library, Icons.Default.VideoLibrary, Icons.Outlined.VideoLibrary, "nav_library"),
-      TopLevelTab(MusicRoute, R.string.nav_playlists, Icons.Filled.MusicNote, Icons.Outlined.MusicNote, "nav_music"),
-      TopLevelTab(TransferRoute, R.string.nav_transfer, Icons.Default.SyncAlt, Icons.Outlined.SyncAlt, "nav_transfer"),
+      TopLevelTab(LibraryRoute, R.string.nav_library, Icons.Filled.FolderOpen, Icons.Outlined.FolderOpen, "nav_library"),
+      TopLevelTab(MusicRoute, R.string.nav_playlists, Icons.Filled.Album, Icons.Outlined.Album, "nav_music"),
+      TopLevelTab(StreamsRoute, R.string.nav_streams, Icons.Filled.Sensors, Icons.Outlined.Sensors, "nav_streams"),
+      TopLevelTab(TransferRoute, R.string.nav_transfer, Icons.Filled.Share, Icons.Outlined.Share, "nav_transfer"),
       TopLevelTab(MeRoute, R.string.nav_me, Icons.Default.Person, Icons.Outlined.Person, "nav_me"),
     )
 
@@ -385,12 +394,12 @@ private fun EncodalAppShell(
       LibraryRoute -> currentDestination?.hasRoute<LibraryRoute>() == true
       MusicRoute -> currentDestination?.hasRoute<MusicRoute>() == true
       TransferRoute -> currentDestination?.hasRoute<TransferRoute>() == true
+      StreamsRoute -> currentDestination?.hasRoute<StreamsRoute>() == true
       MeRoute ->
         currentDestination?.hasRoute<MeRoute>() == true ||
           currentDestination?.hasRoute<ThemeRoute>() == true ||
           currentDestination?.hasRoute<SettingsHomeRoute>() == true ||
-          currentDestination?.hasRoute<SettingsSectionRoute>() == true ||
-          currentDestination?.hasRoute<StreamsRoute>() == true
+          currentDestination?.hasRoute<SettingsSectionRoute>() == true
       else -> false
     }
 
@@ -410,6 +419,7 @@ private fun EncodalAppShell(
   SideEffect { (context as? MainActivity)?.pipArmed = pipOn }
 
   var binRefresh by remember { mutableIntStateOf(0) }
+  var pendingTransferUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
 
   // ---- media actions (share / rename / delete / extract audio / cut)
   val scope = rememberCoroutineScope()
@@ -453,6 +463,14 @@ private fun EncodalAppShell(
     }
   }
 
+  /** Hard delete (used after a file was copied into the Private Folder). */
+  fun doDeletePermanent(target: MediaTarget, consent: Boolean) {
+    scope.launch {
+      val r = withContext(Dispatchers.IO) { MediaFileOps.delete(context, target.uri, consent) }
+      handleResult(r) { doDeletePermanent(target, true) }
+    }
+  }
+
   fun doBin(action: BinAction, items: List<RecycleBin.Item>, consent: Boolean) {
     if (items.isEmpty()) return
     val uris = items.map { it.uri }
@@ -475,6 +493,28 @@ private fun EncodalAppShell(
       MediaMenuAction.RENAME -> renameTarget = target
       MediaMenuAction.DELETE -> doDelete(target, false)
       MediaMenuAction.CUT -> trimTarget = target
+      MediaMenuAction.PROPERTIES -> say("${target.title} • ${target.mimeType}")
+      MediaMenuAction.SEND_TRANSFER -> {
+        pendingTransferUris = listOf(Uri.parse(target.uri))
+        navigateToTab(TransferRoute)
+      }
+      MediaMenuAction.DOWNLOAD_COPY ->
+        scope.launch {
+          handleResult(MediaFileOps.copyToDownloads(context, target.uri, target.title, target.mimeType), null)
+        }
+      MediaMenuAction.PRIVATE ->
+        scope.launch {
+          val (added, removed) = PrivateVault.add(context, listOf(Uri.parse(target.uri)))
+          if (added == 0) {
+            say("Could not move this file")
+          } else if (removed == 0) {
+            say("Copied to the Private Folder. Confirm to remove the original.")
+            doDeletePermanent(target, false)
+          } else {
+            say("Moved to the Private Folder")
+            mediaStoreViewModel.refresh()
+          }
+        }
       MediaMenuAction.CONVERT -> {
         say("Extracting audio…")
         scope.launch {
@@ -673,7 +713,7 @@ private fun EncodalAppShell(
 
           composable<StreamsRoute> {
             Column(modifier = Modifier.fillMaxSize()) {
-            ScreenTopBar(title = "Local Network", onBack = { navController.popBackStack() })
+            ScreenTopBar(title = "Streams", subtitle = "Network and local-network playback", onBack = null)
             StreamsScreen(
               modifier = Modifier.weight(1f),
               streams = libraryState.streams,
@@ -776,7 +816,7 @@ private fun EncodalAppShell(
                   MeItem.PRIVATE_FOLDER -> navController.navigate(PrivateRoute) { launchSingleTop = true }
                   MeItem.VIDEO_PLAYLISTS -> navController.navigate(PlaylistsRoute) { launchSingleTop = true }
                   MeItem.MEDIA_MANAGER -> navController.navigate(ManagerRoute) { launchSingleTop = true }
-                  MeItem.LOCAL_NETWORK -> navController.navigate(StreamsRoute) { launchSingleTop = true }
+                  MeItem.LOCAL_NETWORK -> navigateToTab(StreamsRoute)
                   MeItem.MUSIC_PLAYER -> navigateToTab(MusicRoute)
                   MeItem.CLOUD_DRIVE -> navController.navigate(CloudRoute) { launchSingleTop = true }
                   MeItem.RECYCLE_BIN -> navController.navigate(BinRoute) { launchSingleTop = true }
@@ -843,6 +883,10 @@ private fun EncodalAppShell(
               onShowHiddenChange = { libraryViewModel.setShowHiddenFiles(it) },
               onRecognizeNoMediaChange = { libraryViewModel.setRecognizeNoMedia(it) },
               onFieldsChange = { sz, res, nw -> libraryViewModel.setFieldVisibility(sz, res, nw) },
+              onExtrasChange = { th, dt, fm -> libraryViewModel.setFieldExtras(th, dt, fm) },
+              onTelemetryChange = { libraryViewModel.setTelemetryOverlay(it) },
+              onLanguageChange = { libraryViewModel.setAppLanguage(it) },
+              onSubtitleStyleChange = { a, c -> libraryViewModel.setSubtitleStyle(a, c) },
             )
           }
 
@@ -851,6 +895,12 @@ private fun EncodalAppShell(
               viewModel(
                 factory = TransferViewModel.Factory(context.applicationContext as android.app.Application)
               )
+            LaunchedEffect(pendingTransferUris) {
+              if (pendingTransferUris.isNotEmpty()) {
+                transferViewModel.onFilesPicked(pendingTransferUris)
+                pendingTransferUris = emptyList()
+              }
+            }
             TransferScreen(
               viewModel = transferViewModel,
               onBack = null,
@@ -953,6 +1003,7 @@ private fun EncodalAppShell(
     trackMenuTarget?.let { t ->
       MediaActionsSheet(
         title = t.title,
+        subtitle = t.mimeType.substringAfter('/', "").uppercase(),
         onDismiss = { trackMenuTarget = null },
         actions =
           buildMediaMenu(t) { action ->

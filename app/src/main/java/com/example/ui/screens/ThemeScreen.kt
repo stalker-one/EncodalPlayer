@@ -79,7 +79,7 @@ fun ThemeScreen(
   val usingAccent = settings.accentColor
 
   Column(modifier = modifier.fillMaxSize()) {
-    ScreenTopBar(title = "App Theme", onBack = onBack)
+    ScreenTopBar(title = "App Theme", subtitle = "Choose colors and accent style", onBack = onBack)
     Column(
       modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),

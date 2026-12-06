@@ -152,6 +152,7 @@ fun TransferScreen(
   Column(modifier = modifier.fillMaxSize()) {
   ScreenTopBar(
     title = "Transfer",
+    subtitle = "Send and receive files over Wi-Fi",
     onBack = onBack,
     actions = {
       IconButton(onClick = startScan, modifier = Modifier.testTag("transfer_scan_qr_btn")) {

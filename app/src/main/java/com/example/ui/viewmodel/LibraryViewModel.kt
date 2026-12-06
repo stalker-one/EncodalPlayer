@@ -287,6 +287,22 @@ class LibraryViewModel(
     viewModelScope.launch { preferences.setFieldVisibility(size, resolution, newTag) }
   }
 
+  fun setFieldExtras(thumbnails: Boolean, date: Boolean, format: Boolean) {
+    viewModelScope.launch { preferences.setFieldExtras(thumbnails, date, format) }
+  }
+
+  fun setTelemetryOverlay(enabled: Boolean) {
+    viewModelScope.launch { preferences.setTelemetryOverlay(enabled) }
+  }
+
+  fun setAppLanguage(tag: String) {
+    viewModelScope.launch { preferences.setAppLanguage(tag) }
+  }
+
+  fun setSubtitleStyle(backdropAlpha: Float, textColor: Long) {
+    viewModelScope.launch { preferences.setSubtitleStyle(backdropAlpha, textColor) }
+  }
+
   fun setPrivatePin(pinHash: String) {
     viewModelScope.launch { preferences.setPrivatePin(pinHash) }
   }

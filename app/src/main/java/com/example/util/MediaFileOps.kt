@@ -76,6 +76,31 @@ object MediaFileOps {
     }
   }
 
+  /** Copies a file into Download/Encodal so it can be used outside the library. Android 10+. */
+  suspend fun copyToDownloads(context: Context, uri: String, name: String, mime: String): Result =
+    withContext(Dispatchers.IO) {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+        return@withContext Result.Failed("Copying to Downloads needs Android 10 or newer")
+      }
+      runCatching {
+          val resolver = context.contentResolver
+          val ext = mime.substringAfter('/', "").substringBefore(';').takeIf { it.isNotBlank() && it != "*" }
+          val fileName = if (name.contains('.')) name else if (ext != null) "$name.$ext" else name
+          val values =
+            ContentValues().apply {
+              put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+              if (mime.isNotBlank()) put(MediaStore.MediaColumns.MIME_TYPE, mime)
+              put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/Encodal")
+            }
+          val item = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("Could not create file")
+          resolver.openInputStream(Uri.parse(uri))?.use { input ->
+            resolver.openOutputStream(item)?.use { out -> input.copyTo(out, 1 shl 20) }
+          } ?: error("Could not read the source file")
+          Result.Done("Copied to Download/Encodal", item)
+        }
+        .getOrElse { Result.Failed(it.message ?: "Copy failed") }
+    }
+
   fun delete(context: Context, uri: String, consentGranted: Boolean = false): Result {
     val target = Uri.parse(uri)
     val resolver = context.contentResolver

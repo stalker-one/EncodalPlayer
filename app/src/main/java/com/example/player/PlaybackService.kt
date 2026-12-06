@@ -11,6 +11,12 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.session.MediaSession
@@ -90,10 +96,11 @@ class PlaybackService : MediaSessionService() {
     val loadControl =
       DefaultLoadControl.Builder()
         .setBufferDurationsMs(
-          /* minBufferMs = */ 15_000,
-          /* maxBufferMs = */ 50_000,
-          /* bufferForPlaybackMs = */ 250,
-          /* bufferForPlaybackAfterRebufferMs = */ 1_000,
+          /* minBufferMs = */ 20_000,
+          /* maxBufferMs = */ 60_000,
+          // 4K / high-bitrate streams need a real cushion before starting, or they stall right away.
+          /* bufferForPlaybackMs = */ 1_000,
+          /* bufferForPlaybackAfterRebufferMs = */ 2_500,
         )
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
@@ -104,8 +111,40 @@ class PlaybackService : MediaSessionService() {
         .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
         .build()
 
+    // Network access like a desktop player: follow http<->https redirects, generous timeouts and a
+    // VLC-style user agent (some HLS/CDN hosts reject unknown agents).
+    val httpFactory =
+      DefaultHttpDataSource.Factory()
+        .setAllowCrossProtocolRedirects(true)
+        .setConnectTimeoutMs(15_000)
+        .setReadTimeoutMs(20_000)
+        .setUserAgent("VLC/3.0.20 LibVLC/3.0.20 (EncodalPlayer)")
+    val extractors =
+      DefaultExtractorsFactory()
+        .setConstantBitrateSeekingEnabled(true)
+        .setTsExtractorFlags(
+          DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS or
+            DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+        )
+    val mediaSourceFactory =
+      DefaultMediaSourceFactory(DefaultDataSource.Factory(this, httpFactory), extractors)
+
+    // Let adaptive streams (HLS/DASH) use the best quality the device can actually decode, and fall
+    // back to a lower rendition rather than failing when a codec profile is not supported.
+    val trackSelector =
+      DefaultTrackSelector(this).apply {
+        setParameters(
+          buildUponParameters()
+            .setExceedRendererCapabilitiesIfNecessary(true)
+            .setAllowVideoMixedMimeTypeAdaptiveness(true)
+            .setAllowVideoNonSeamlessAdaptiveness(true)
+        )
+      }
+
     val player =
       ExoPlayer.Builder(this, renderersFactory)
+        .setMediaSourceFactory(mediaSourceFactory)
+        .setTrackSelector(trackSelector)
         .setLoadControl(loadControl)
         .setAudioAttributes(audioAttributes, true)
         .setHandleAudioBecomingNoisy(true)

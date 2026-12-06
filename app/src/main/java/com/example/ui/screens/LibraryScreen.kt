@@ -279,6 +279,7 @@ fun LibraryScreen(
         val mt = mediaTargetOf(entry)
         MediaActionsSheet(
           title = entry.title,
+          subtitle = "${mt.mimeType.substringAfter('/', "").uppercase()} · ${formatFileSize(entry.fileSizeBytes)}",
           onDismiss = { sheetTarget = null },
           actions =
             buildMediaMenu(mt) { action ->
@@ -298,6 +299,7 @@ fun LibraryScreen(
         val mt = mediaTargetOf(file)
         MediaActionsSheet(
           title = mt.title,
+          subtitle = "${mt.mimeType.substringAfter('/', "").uppercase()} · ${formatFileSize(file.sizeBytes)}",
           onDismiss = { sheetTarget = null },
           actions =
             buildMediaMenu(mt) { action ->
@@ -531,6 +533,9 @@ private fun FoldersBody(
           onPlay = { onPlayDeviceMediaFile(file) },
           onMore = { onMore(SheetTarget.Device(file)) },
           showSize = settings.fieldShowSize,
+          showThumbnail = settings.fieldShowThumbnails,
+          showDate = settings.fieldShowDate,
+          showFormat = settings.fieldShowFormat,
           showResolution = settings.fieldShowResolution,
           showNewTag = settings.fieldShowNewTag,
           showLength = settings.showLengthOnThumbnail,
@@ -542,6 +547,9 @@ private fun FoldersBody(
           onPlay = { onPlayMedia(entry) },
           onMore = { onMore(SheetTarget.Library(entry)) },
           showSize = settings.fieldShowSize,
+          showThumbnail = settings.fieldShowThumbnails,
+          showDate = settings.fieldShowDate,
+          showFormat = settings.fieldShowFormat,
           showResolution = settings.fieldShowResolution,
           showNewTag = settings.fieldShowNewTag,
           showLength = settings.showLengthOnThumbnail,
@@ -876,6 +884,13 @@ private fun FolderContents(
                 entry = entry,
                 onPlay = { onPlayDeviceMediaFile(file) },
                 onMore = { onMore(SheetTarget.Device(file)) },
+                showSize = settings.fieldShowSize,
+                showThumbnail = settings.fieldShowThumbnails,
+                showDate = settings.fieldShowDate,
+                showFormat = settings.fieldShowFormat,
+                showResolution = settings.fieldShowResolution,
+                showNewTag = settings.fieldShowNewTag,
+                showLength = settings.showLengthOnThumbnail,
               )
             }
           } else {
@@ -884,6 +899,13 @@ private fun FolderContents(
                 entry = entry,
                 onPlay = { onPlayMedia(entry) },
                 onMore = { onMore(SheetTarget.Library(entry)) },
+                showSize = settings.fieldShowSize,
+                showThumbnail = settings.fieldShowThumbnails,
+                showDate = settings.fieldShowDate,
+                showFormat = settings.fieldShowFormat,
+                showResolution = settings.fieldShowResolution,
+                showNewTag = settings.fieldShowNewTag,
+                showLength = settings.showLengthOnThumbnail,
               )
             }
           }
