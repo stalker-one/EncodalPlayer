@@ -63,6 +63,10 @@ data class PlayerSettings(
   val themeMode: ThemeMode = ThemeMode.ADAPTIVE,
   /** ARGB accent colour, or 0 to use the built-in palette. */
   val accentColor: Long = 0L,
+  /** Multiplies every text size in the app (1.0 = system size). */
+  val fontScale: Float = 0.92f,
+  /** One of default, grotesk, mono, serif, sans, cursive. */
+  val fontFamilyKey: String = "default",
   // List / view options dialog
   val listViewMode: ListViewMode = ListViewMode.ALL_FOLDERS,
   val showLengthOnThumbnail: Boolean = true,
@@ -134,6 +138,8 @@ class PlayerPreferences(private val context: Context) {
     val DECODER_MODE = stringPreferencesKey("decoder_mode")
     val THEME_MODE = stringPreferencesKey("theme_mode")
     val ACCENT_COLOR = longPreferencesKey("accent_color")
+    val FONT_SCALE = floatPreferencesKey("font_scale")
+    val FONT_FAMILY = stringPreferencesKey("font_family")
     val LIST_VIEW_MODE = stringPreferencesKey("list_view_mode")
     val SHOW_LENGTH_ON_THUMB = booleanPreferencesKey("show_length_on_thumbnail")
     val SHOW_HIDDEN = booleanPreferencesKey("show_hidden_files")
@@ -187,6 +193,8 @@ class PlayerPreferences(private val context: Context) {
             ?: prefs[Keys.USE_DARK_THEME]?.let { if (it) ThemeMode.DARK else ThemeMode.LIGHT }
             ?: ThemeMode.ADAPTIVE,
         accentColor = prefs[Keys.ACCENT_COLOR] ?: 0L,
+        fontScale = prefs[Keys.FONT_SCALE] ?: 0.92f,
+        fontFamilyKey = prefs[Keys.FONT_FAMILY] ?: "default",
         listViewMode =
           ListViewMode.entries.firstOrNull { it.name == prefs[Keys.LIST_VIEW_MODE] }
             ?: ListViewMode.ALL_FOLDERS,
@@ -316,6 +324,13 @@ class PlayerPreferences(private val context: Context) {
 
   suspend fun setDecoderMode(mode: DecoderMode) {
     context.playerDataStore.edit { it[Keys.DECODER_MODE] = mode.name }
+  }
+
+  suspend fun setTextStyle(scale: Float, family: String) {
+    context.playerDataStore.edit {
+      it[Keys.FONT_SCALE] = scale
+      it[Keys.FONT_FAMILY] = family
+    }
   }
 
   suspend fun setThemeChoice(mode: ThemeMode, accent: Long) {

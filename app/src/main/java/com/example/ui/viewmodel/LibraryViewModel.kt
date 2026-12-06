@@ -267,6 +267,10 @@ class LibraryViewModel(
     viewModelScope.launch { preferences.setThemeChoice(mode, accent) }
   }
 
+  fun setTextStyle(scale: Float, family: String) {
+    viewModelScope.launch { preferences.setTextStyle(scale, family) }
+  }
+
   fun setListViewMode(mode: com.example.data.local.ListViewMode) {
     viewModelScope.launch { preferences.setListViewMode(mode) }
   }

@@ -39,6 +39,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.PlayerSettings
 import com.example.data.local.ThemeMode
+import com.example.ui.theme.FontChoices
+import com.example.ui.theme.fontFamilyFor
+import androidx.compose.foundation.horizontalScroll
 
 private data class Swatch(val accent: Long, val mode: ThemeMode)
 
@@ -77,6 +80,7 @@ fun ThemeScreen(
   onChoose: (ThemeMode, Long) -> Unit,
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
+  onTextStyle: (Float, String) -> Unit = { _, _ -> },
 ) {
   val usingMode = settings.themeMode
   val usingAccent = settings.accentColor
@@ -95,6 +99,42 @@ fun ThemeScreen(
           usingMode == ThemeMode.LIGHT && usingAccent == 0L, Modifier.weight(1f)) { onChoose(ThemeMode.LIGHT, 0L) }
         ModeCard("Dark Theme", "Obsidian #090B0E studio", Icons.Outlined.DarkMode,
           usingMode == ThemeMode.DARK && usingAccent == 0L, Modifier.weight(1f)) { onChoose(ThemeMode.DARK, 0L) }
+      }
+
+      SectionTitle("Text Size")
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+        listOf("Small" to 0.85f, "Compact" to 0.92f, "Normal" to 1.0f, "Large" to 1.12f, "Extra large" to 1.25f).forEach { (label, value) ->
+          androidx.compose.material3.FilterChip(
+            selected = kotlin.math.abs(settings.fontScale - value) < 0.02f,
+            onClick = { onTextStyle(value, settings.fontFamilyKey) },
+            label = { Text(label) },
+          )
+        }
+      }
+
+      SectionTitle("Font Style")
+      FontChoices.chunked(3).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+          row.forEach { (key, label) ->
+            val chosen = settings.fontFamilyKey == key
+            val accent = MaterialTheme.colorScheme.primary
+            val shape = RoundedCornerShape(20.dp)
+            Column(
+              horizontalAlignment = Alignment.CenterHorizontally,
+              modifier =
+                Modifier.weight(1f)
+                  .clip(shape)
+                  .background(if (chosen) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface)
+                  .border(if (chosen) 1.5.dp else 1.dp, if (chosen) accent else MaterialTheme.colorScheme.outlineVariant, shape)
+                  .clickable { onTextStyle(settings.fontScale, key) }
+                  .padding(vertical = 14.dp),
+            ) {
+              Text("Aa", fontSize = 26.sp, fontFamily = fontFamilyFor(key))
+              Text(label, style = MaterialTheme.typography.bodyMedium)
+            }
+          }
+          repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
       }
 
       SectionTitle("Classic Light Swatches")

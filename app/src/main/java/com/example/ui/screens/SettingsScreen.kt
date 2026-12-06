@@ -196,7 +196,7 @@ fun SettingsScreen(
     }
     if (section == SettingsSection.GENERAL) {
     item {
-      SettingsCard(title = "App Updates (GitHub Releases)") {
+      SettingsCard(title = "App Updates") {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -238,17 +238,6 @@ fun SettingsScreen(
             }
           }
         }
-
-        OutlinedTextField(
-          value = repoInput,
-          onValueChange = {
-            repoInput = it
-            onUpdateGithubRepo(it)
-          },
-          label = { Text("GitHub Repository (owner/repo)") },
-          singleLine = true,
-          modifier = Modifier.fillMaxWidth().testTag("github_repo_input"),
-        )
 
         when (updateState) {
           is UpdateCheckResult.UpToDate -> {
@@ -299,39 +288,10 @@ fun SettingsScreen(
                     overflow = TextOverflow.Ellipsis,
                   )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                  val targetUrl = updateState.apkDownloadUrl ?: updateState.releaseUrl
-                  Button(
-                    onClick = {
-                      runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
-                      }
-                    },
-                    colors =
-                      ButtonDefaults.buttonColors(
-                        containerColor = ElectricCyan,
-                        contentColor = ObsidianBg,
-                      ),
-                    modifier = Modifier.testTag("download_release_btn"),
-                  ) {
-                    Icon(Icons.Default.CloudDownload, null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Download APK", fontWeight = FontWeight.Bold)
-                  }
-                  OutlinedButton(
-                    onClick = {
-                      runCatching {
-                        context.startActivity(
-                          Intent(Intent.ACTION_VIEW, Uri.parse(updateState.releaseUrl))
-                        )
-                      }
-                    },
-                  ) {
-                    Icon(Icons.Default.OpenInBrowser, null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Release Page")
-                  }
-                }
+                com.example.ui.components.UpdateActions(
+                  apkUrl = updateState.apkDownloadUrl,
+                  releaseUrl = updateState.releaseUrl,
+                )
                 Text(
                   text = "Tip: If upgrading from a very old build shows a package conflict, uninstall the old version once; all new builds share the same signing key.",
                   style = MaterialTheme.typography.labelSmall,
