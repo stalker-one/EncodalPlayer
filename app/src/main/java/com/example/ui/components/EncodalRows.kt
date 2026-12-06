@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -63,6 +66,7 @@ data class FolderRowUi(
   val sizeLabel: String,
   val tint: Color,
   val onClick: () -> Unit,
+  val thumb: MediaEntryEntity? = null,
 )
 
 fun folderTintFor(name: String): Color =
@@ -98,86 +102,106 @@ private fun FolderIconBox(tint: Color, boxSize: Int, modifier: Modifier = Modifi
 @Composable
 fun FolderListRow(item: FolderRowUi, modifier: Modifier = Modifier) {
   Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    shape = RoundedCornerShape(16.dp),
+    color = MaterialTheme.colorScheme.surface,
+    shape = RoundedCornerShape(24.dp),
     modifier =
       modifier
         .fillMaxWidth()
-        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
-        .clip(RoundedCornerShape(16.dp))
+        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp))
+        .clip(RoundedCornerShape(24.dp))
         .clickable(onClick = item.onClick)
         .testTag("folder_card_${item.name}"),
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+      modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-      FolderIconBox(tint = item.tint, boxSize = 46)
+      FolderIconBox(tint = item.tint, boxSize = 60)
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            text = item.name,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+          )
+          Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+        }
         Text(
-          text = item.name,
+          text = listOf(item.countLabel, item.sizeLabel).filter { it.isNotEmpty() }.joinToString(" · "),
           style = MaterialTheme.typography.titleSmall,
-          fontWeight = FontWeight.Bold,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-          text = item.subtitle,
-          style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
       }
-      Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-          text = item.countLabel,
-          style = MaterialTheme.typography.labelLarge,
-          fontWeight = FontWeight.SemiBold,
-        )
-        if (item.sizeLabel.isNotEmpty()) {
-          Text(
-            text = item.sizeLabel,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-      }
+      Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
 }
 
-/** Compact two-column folder tile used by the grid layout of the Folders screen. */
+/** Folder tile for the grid layout: thumbnail on top with a folder badge and file-count pill. */
 @Composable
 fun FolderGridTile(item: FolderRowUi, modifier: Modifier = Modifier) {
   Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    shape = RoundedCornerShape(18.dp),
+    color = MaterialTheme.colorScheme.surface,
+    shape = RoundedCornerShape(24.dp),
     modifier =
       modifier
         .fillMaxWidth()
-        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
-        .clip(RoundedCornerShape(18.dp))
+        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp))
+        .clip(RoundedCornerShape(24.dp))
         .clickable(onClick = item.onClick)
         .testTag("folder_card_${item.name}"),
   ) {
-    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-      FolderIconBox(tint = item.tint, boxSize = 42)
-      Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column {
+      Box(modifier = Modifier.fillMaxWidth().aspectRatio(4f / 3f)) {
+        val thumb = item.thumb
+        if (thumb != null) {
+          MediaThumbnailBox(
+            entry = thumb,
+            showFormatBadge = false,
+            modifier = Modifier.fillMaxSize(),
+          )
+        } else {
+          Box(modifier = Modifier.fillMaxSize().background(item.tint.copy(alpha = 0.16f)))
+        }
+        Box(
+          modifier =
+            Modifier.align(Alignment.TopEnd)
+              .padding(10.dp)
+              .size(34.dp)
+              .clip(RoundedCornerShape(10.dp))
+              .background(Color.Black.copy(alpha = 0.45f)),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+        Text(
+          text = item.countLabel,
+          color = Color.White,
+          style = MaterialTheme.typography.labelLarge,
+          modifier =
+            Modifier.align(Alignment.BottomStart)
+              .padding(10.dp)
+              .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+              .padding(horizontal = 10.dp, vertical = 5.dp),
+        )
+      }
+      Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
           text = item.name,
-          style = MaterialTheme.typography.titleSmall,
-          fontWeight = FontWeight.Bold,
+          style = MaterialTheme.typography.titleMedium,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
         Text(
-          text = listOf(item.countLabel, item.sizeLabel).filter { it.isNotEmpty() }.joinToString(" • "),
-          style = MaterialTheme.typography.bodySmall,
+          text = item.sizeLabel,
+          style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
         )
       }
     }

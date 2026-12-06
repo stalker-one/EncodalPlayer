@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Surface
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -95,63 +100,94 @@ fun MusicScreen(
     }
 
   Column(modifier = modifier.fillMaxSize()) {
-    // Top bar
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 6.dp),
-      verticalAlignment = Alignment.CenterVertically,
+    // Gradient header: title + shuffle/sort/new-playlist, then pill tabs.
+    Column(
+      modifier =
+        Modifier.fillMaxWidth()
+          .background(
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+              listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f), MaterialTheme.colorScheme.background)
+            )
+          )
     ) {
-      Column(modifier = Modifier.weight(1f)) {
-        Text("Music", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text(
-          "${audioFiles.size} tracks on this device",
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-      Box {
-        IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More") }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-          DropdownMenuItem(
-            text = { Text("Rescan music") },
-            onClick = {
-              menuOpen = false
-              onRefresh()
-            },
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text("Music", style = MaterialTheme.typography.titleLarge)
+          Text(
+            "${audioFiles.size} audio tracks",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
-      }
-    }
-
-    ScrollableTabRow(
-      selectedTabIndex = tab,
-      edgePadding = 6.dp,
-      containerColor = Color.Transparent,
-      indicator = { positions ->
-        TabRowDefaults.SecondaryIndicator(
-          modifier = Modifier.tabIndicatorOffset(positions[tab]),
+        Surface(
           color = MaterialTheme.colorScheme.primary,
-        )
-      },
-      divider = {},
-    ) {
-      MusicTabs.forEachIndexed { index, label ->
-        Tab(
-          selected = tab == index,
-          onClick = {
-            tab = index
-            detail = null
-          },
-          text = {
+          shape = RoundedCornerShape(18.dp),
+          modifier =
+            Modifier.clip(RoundedCornerShape(18.dp))
+              .clickable(enabled = tracks.isNotEmpty()) { onShuffleAll(tracks) }
+              .testTag("music_shuffle_all"),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(Icons.Default.Shuffle, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            Text("Shuffle All", color = Color.White, style = MaterialTheme.typography.titleMedium)
+          }
+        }
+        MusicSquareButton(Icons.Default.SwapVert, if (sortByTitle) "Sorted by title" else "Sorted by newest") {
+          sortByTitle = !sortByTitle
+        }
+        Box {
+          MusicSquareButton(Icons.Default.Add, "New playlist or rescan") { menuOpen = true }
+          DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+              text = { Text("Rescan music") },
+              onClick = {
+                menuOpen = false
+                onRefresh()
+              },
+            )
+          }
+        }
+      }
+      Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        MusicTabs.forEachIndexed { index, label ->
+          val selected = tab == index
+          Surface(
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(20.dp),
+            modifier =
+              Modifier.clip(RoundedCornerShape(20.dp))
+                .border(
+                  1.dp,
+                  if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant,
+                  RoundedCornerShape(20.dp),
+                )
+                .clickable {
+                  tab = index
+                  detail = null
+                }
+                .testTag("music_tab_${label.lowercase()}"),
+          ) {
             Text(
               label,
               style = MaterialTheme.typography.titleMedium,
-              fontWeight = if (tab == index) FontWeight.Medium else FontWeight.Normal,
-              color = if (tab == index) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+              color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+              modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
             )
-          },
-          modifier = Modifier.testTag("music_tab_${label.lowercase()}"),
-        )
+          }
+        }
       }
+      androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 
     val d = detail
@@ -240,6 +276,18 @@ fun MusicScreen(
 
 private fun Map<String, List<DeviceMediaFile>>.toSortedList(): List<Pair<String, List<DeviceMediaFile>>> =
   entries.sortedBy { it.key.lowercase() }.map { it.key to it.value }
+
+@Composable
+private fun MusicSquareButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
+  Surface(
+    color = MaterialTheme.colorScheme.surface,
+    shape = RoundedCornerShape(16.dp),
+    shadowElevation = 2.dp,
+    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
+  ) {
+    Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = description) }
+  }
+}
 
 @Composable
 private fun EmptyMusic() {

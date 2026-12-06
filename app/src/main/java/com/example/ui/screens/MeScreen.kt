@@ -26,7 +26,15 @@ import androidx.compose.foundation.layout.width
 import android.os.Environment
 import android.os.StatFs
 import com.example.util.formatFileSize
-import androidx.compose.material.icons.outlined.Checkroom
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FileDownload
@@ -39,6 +47,7 @@ import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SyncAlt
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -92,88 +101,110 @@ fun MeScreen(
   onHelp: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val context = LocalContext.current
+  val accent = MaterialTheme.colorScheme.primary
   val gridItems =
     listOf(
-      MeItem.FILE_TRANSFER, MeItem.PRIVATE_FOLDER, MeItem.VIDEO_PLAYLISTS,
-      MeItem.MEDIA_MANAGER, MeItem.LOCAL_NETWORK, MeItem.MUSIC_PLAYER,
-      MeItem.CLOUD_DRIVE, MeItem.RECYCLE_BIN,
+      MeItem.FILE_TRANSFER, MeItem.PRIVATE_FOLDER, MeItem.VIDEO_PLAYLISTS, MeItem.MEDIA_MANAGER,
+      MeItem.LOCAL_NETWORK, MeItem.MUSIC_PLAYER, MeItem.CLOUD_DRIVE, MeItem.RECYCLE_BIN,
     )
-  val accent = MaterialTheme.colorScheme.primary
 
-  Box(
-    modifier =
-      modifier
-        .fillMaxSize()
-        .background(
-          Brush.verticalGradient(
-            listOf(accent.copy(alpha = 0.22f), MaterialTheme.colorScheme.background),
-            endY = 900f,
+  Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    // Gradient hero: app icon, name, tagline and a storage bar.
+    Column(
+      modifier =
+        Modifier.fillMaxWidth()
+          .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.22f), MaterialTheme.colorScheme.background)))
+          .padding(horizontal = 16.dp, vertical = 16.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(
+          modifier = Modifier.size(68.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF0B1220)),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(Icons.Default.PlayArrow, null, tint = Color(0xFF3B82F6), modifier = Modifier.size(40.dp))
+        }
+        Column {
+          Text("Encodal Player Hub", style = MaterialTheme.typography.headlineSmall)
+          Text(
+            "Local-First Vault & Hardware Suite",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
-        )
-  ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-      Text(
-        text = "Me",
-        style = MaterialTheme.typography.headlineMedium,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 12.dp),
-      )
-      ProfileCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
-      Spacer(Modifier.height(12.dp))
-      Column(
-        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-      ) {
-        Card {
-          Column(modifier = Modifier.padding(vertical = 10.dp)) {
-            gridItems.chunked(3).forEach { row ->
-              Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                row.forEach { item ->
-                  GridCell(item, Modifier.weight(1f)) { onItem(item) }
-                }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-              }
-            }
-          }
         }
-
-        Card {
-          ListRow(
-            label = "Status Saver",
-            leading = {
-              Box(
-                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF22C55E)),
-                contentAlignment = Alignment.Center,
-              ) {
-                Icon(MeItem.STATUS_SAVER.icon, null, tint = Color.White)
-              }
-            },
-            testTag = "me_status_saver",
-          ) {
-            onItem(MeItem.STATUS_SAVER)
-          }
-        }
-
-        Card {
-          ListRow("App Theme", { Icon(Icons.Outlined.Checkroom, null, modifier = Modifier.size(30.dp)) }, "me_app_theme", onAppTheme)
-          ListRow("Settings", { Icon(Icons.Outlined.Settings, null, modifier = Modifier.size(30.dp)) }, "me_settings", onSettings)
-          ListRow(
-            "Custom Pop-up Play",
-            { Icon(MeItem.POPUP_PLAY.icon, null, modifier = Modifier.size(30.dp)) },
-            "me_popup",
-          ) {
-            onItem(MeItem.POPUP_PLAY)
-          }
-        }
-
-        Card {
-          ListRow("Legal", { Icon(Icons.Outlined.Gavel, null, modifier = Modifier.size(30.dp)) }, "me_legal", onLegal)
-          ListRow("Help", { Icon(Icons.Outlined.Help, null, modifier = Modifier.size(30.dp)) }, "me_help", onHelp)
-        }
-        Spacer(Modifier.height(16.dp))
       }
+      StorageCard()
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+    Column(
+      modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      gridItems.chunked(4).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+          row.forEach { item -> GridCell(item, Modifier.weight(1f)) { onItem(item) } }
+          repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+      }
+
+      Card {
+        Row(
+          modifier =
+            Modifier.fillMaxWidth()
+              .clickable { onItem(MeItem.STATUS_SAVER) }
+              .padding(horizontal = 16.dp, vertical = 14.dp)
+              .testTag("me_status_saver"),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+          Box(
+            modifier = Modifier.size(50.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF22C55E).copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(Icons.Outlined.Image, null, tint = Color(0xFF16A34A), modifier = Modifier.size(28.dp))
+          }
+          Column(modifier = Modifier.weight(1f)) {
+            Text("Status Saver", style = MaterialTheme.typography.titleMedium)
+            Text(
+              "Save & archive status photos and short clips locally",
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
+
+      Card {
+        ListRow("App Theme", Icons.Outlined.Palette, Color(0xFF5B6CE0), "me_app_theme", onAppTheme)
+        RowDivider()
+        ListRow("Settings", Icons.Outlined.Settings, Color(0xFF0EA5E9), "me_settings", onSettings)
+        RowDivider()
+        ListRow("Custom Pop-up Play", MeItem.POPUP_PLAY.icon, Color(0xFFF59E0B), "me_popup") { onItem(MeItem.POPUP_PLAY) }
+        RowDivider()
+        ListRow("Legal & Licenses", Icons.Outlined.Gavel, Color(0xFF10B981), "me_legal", onLegal, trailing = Icons.Outlined.Description)
+        RowDivider()
+        ListRow("Download Android APK", Icons.Outlined.Download, Color(0xFF10B981), "me_apk") {
+          runCatching {
+            context.startActivity(
+              Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/stalker-one/EncodalPlayer/releases"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+          }
+        }
+        RowDivider()
+        ListRow("Help & Feedback", Icons.Outlined.Help, Color(0xFFA855F7), "me_help", onHelp)
+      }
+      Spacer(Modifier.height(8.dp))
     }
   }
+}
+
+@Composable
+private fun RowDivider() {
+  HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 }
 
 @Composable
@@ -190,7 +221,7 @@ private fun Card(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ProfileCard(modifier: Modifier = Modifier) {
+private fun StorageCard() {
   val (total, free) =
     remember {
       runCatching {
@@ -199,85 +230,100 @@ private fun ProfileCard(modifier: Modifier = Modifier) {
         }
         .getOrDefault(0L to 0L)
     }
-  Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(22.dp), modifier = modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp))) {
-    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(
-          modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primary),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(Icons.Default.PlayArrow, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(30.dp))
-        }
-        Column(modifier = Modifier.weight(1f)) {
-          Text("Encodal Player Hub", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+  Surface(
+    color = MaterialTheme.colorScheme.surface,
+    shape = RoundedCornerShape(22.dp),
+    modifier =
+      Modifier.fillMaxWidth()
+        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp)),
+  ) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.Storage, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(10.dp))
+        Text("Device Media Storage", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        if (total > 0) {
           Text(
-            "Your library, tools and settings in one place",
-            style = MaterialTheme.typography.bodySmall,
+            "${formatFileSize(total - free)} / ${formatFileSize(total)}",
+            style = MaterialTheme.typography.labelLarge,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
       }
-      if (total > 0) {
-        LinearProgressIndicator(
-          progress = { ((total - free).toFloat() / total.toFloat()).coerceIn(0f, 1f) },
-          modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-        )
-        Text(
-          "${formatFileSize(free)} free of ${formatFileSize(total)}",
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
+      LinearProgressIndicator(
+        progress = { if (total > 0) ((total - free).toFloat() / total.toFloat()).coerceIn(0.02f, 1f) else 0.02f },
+        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+      )
     }
   }
 }
 
 @Composable
 private fun GridCell(item: MeItem, modifier: Modifier, onClick: () -> Unit) {
-  Column(
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-    modifier = modifier.clickable(onClick = onClick).padding(vertical = 8.dp).testTag("me_${item.name.lowercase()}"),
+  Surface(
+    color = MaterialTheme.colorScheme.surface,
+    shape = RoundedCornerShape(20.dp),
+    modifier =
+      modifier
+        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
+        .clip(RoundedCornerShape(20.dp))
+        .clickable(onClick = onClick)
+        .testTag("me_${item.name.lowercase()}"),
   ) {
-    Box {
-      Box(
-        modifier = Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(item.tint().copy(alpha = 0.14f)),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(item.icon, contentDescription = null, tint = item.tint(), modifier = Modifier.size(28.dp))
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+      modifier = Modifier.padding(horizontal = 4.dp, vertical = 14.dp).height(86.dp),
+    ) {
+      Box {
+        Box(
+          modifier = Modifier.size(50.dp).clip(RoundedCornerShape(16.dp)).background(item.tint().copy(alpha = 0.14f)),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(item.icon, contentDescription = null, tint = item.tint(), modifier = Modifier.size(26.dp))
+        }
+        if (item.isNew) {
+          Text(
+            text = "NEW",
+            color = Color.White,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            modifier =
+              Modifier.align(Alignment.TopEnd)
+                .background(Color(0xFF5B6CE0), RoundedCornerShape(4.dp))
+                .padding(horizontal = 4.dp, vertical = 1.dp),
+          )
+        }
       }
-      if (item.isNew) {
-        Text(
-          text = "NEW",
-          color = Color.White,
-          fontSize = 9.sp,
-          fontWeight = FontWeight.Bold,
-          modifier =
-            Modifier.align(Alignment.TopEnd)
-              .padding(start = 38.dp)
-              .background(Color(0xFFEF4565), RoundedCornerShape(4.dp))
-              .padding(horizontal = 4.dp, vertical = 1.dp),
-        )
-      }
+      Text(
+        item.label,
+        style = MaterialTheme.typography.bodyMedium,
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        lineHeight = 17.sp,
+      )
     }
-    Text(item.label, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, maxLines = 1)
   }
 }
 
 @Composable
 private fun ListRow(
   label: String,
-  leading: @Composable () -> Unit,
+  icon: ImageVector,
+  tint: Color,
   testTag: String,
   onClick: () -> Unit,
+  trailing: ImageVector? = null,
 ) {
   Row(
-    modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 16.dp).testTag(testTag),
+    modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 16.dp).testTag(testTag),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(14.dp),
+    horizontalArrangement = Arrangement.spacedBy(16.dp),
   ) {
-    leading()
+    Icon(icon, null, tint = tint, modifier = Modifier.size(26.dp))
     Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Icon(trailing ?: Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }

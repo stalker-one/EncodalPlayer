@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -79,68 +82,30 @@ fun ThemeScreen(
   val usingAccent = settings.accentColor
 
   Column(modifier = modifier.fillMaxSize()) {
-    ScreenTopBar(title = "App Theme", subtitle = "Choose colors and accent style", onBack = onBack)
+    ScreenTopBar(title = "App Theme", subtitle = "Modes, Classic Swatches & Gradient Art Themes", onBack = onBack)
     Column(
       modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-      // Adaptive / Light / Dark
-      Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-        ModeCard(
-          label = "Adaptive",
-          brush = Brush.linearGradient(listOf(Color(0xFFB3D4FF), Color(0xFFC9E3FF))),
-          textColor = Color(0xFF1B2A4A),
-          badge = if (usingMode == ThemeMode.ADAPTIVE && usingAccent == 0L) "Using" else null,
-          badgeColor = Color(0xFF2ECC71),
-          modifier = Modifier.weight(1f),
-        ) {
-          onChoose(ThemeMode.ADAPTIVE, 0L)
-        }
-        ModeCard(
-          label = "Light\nTheme",
-          brush = Brush.linearGradient(listOf(Color(0xFFE8F1FB), Color(0xFFDDEBF7))),
-          textColor = Color(0xFF1B2A4A),
-          badge = if (usingMode == ThemeMode.LIGHT && usingAccent == 0L) "Using" else null,
-          badgeColor = Color(0xFF2ECC71),
-          modifier = Modifier.weight(1f),
-        ) {
-          onChoose(ThemeMode.LIGHT, 0L)
-        }
-        ModeCard(
-          label = "Dark Theme",
-          brush = Brush.linearGradient(listOf(Color(0xFF1A1A1A), Color(0xFF0A0A0A))),
-          textColor = Color.White,
-          badge = if (usingMode == ThemeMode.DARK && usingAccent == 0L) "Using" else "NEW",
-          badgeColor = if (usingMode == ThemeMode.DARK && usingAccent == 0L) Color(0xFF2ECC71) else Color(0xFFEF4565),
-          modifier = Modifier.weight(1f),
-        ) {
-          onChoose(ThemeMode.DARK, 0L)
-        }
+      SectionTitle("Display Mode")
+      Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+        ModeCard("Adaptive", "Follows system light/dark", Icons.Outlined.DesktopWindows,
+          usingMode == ThemeMode.ADAPTIVE && usingAccent == 0L, Modifier.weight(1f)) { onChoose(ThemeMode.ADAPTIVE, 0L) }
+        ModeCard("Light Theme", "Crisp #F4F7FC surface", Icons.Outlined.LightMode,
+          usingMode == ThemeMode.LIGHT && usingAccent == 0L, Modifier.weight(1f)) { onChoose(ThemeMode.LIGHT, 0L) }
+        ModeCard("Dark Theme", "Obsidian #090B0E studio", Icons.Outlined.DarkMode,
+          usingMode == ThemeMode.DARK && usingAccent == 0L, Modifier.weight(1f)) { onChoose(ThemeMode.DARK, 0L) }
       }
 
-      Spacer(Modifier.height(6.dp))
-      Text("Classic Themes", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+      SectionTitle("Classic Light Swatches")
+      SwatchGrid(ClassicSwatches.filter { it.mode == ThemeMode.LIGHT }, usingMode, usingAccent, onChoose)
 
-      ClassicSwatches.chunked(6).forEach { row ->
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-          row.forEach { sw ->
-            SwatchTile(
-              swatch = sw,
-              selected = usingAccent == sw.accent && usingMode == sw.mode,
-              modifier = Modifier.weight(1f),
-            ) {
-              onChoose(sw.mode, sw.accent)
-            }
-          }
-          repeat(6 - row.size) { Spacer(Modifier.weight(1f)) }
-        }
-      }
+      SectionTitle("Classic Dark Swatches")
+      SwatchGrid(ClassicSwatches.filter { it.mode == ThemeMode.DARK }, usingMode, usingAccent, onChoose)
 
-      Spacer(Modifier.height(6.dp))
-      Text("Other Themes", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-
-      ArtThemes.chunked(3).forEach { row ->
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+      SectionTitle("Other Themes (Art Gradients)")
+      ArtThemes.filter { it.mode == ThemeMode.LIGHT }.chunked(2).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
           row.forEach { theme ->
             ArtTile(
               theme = theme,
@@ -150,7 +115,7 @@ fun ThemeScreen(
               onChoose(theme.mode, theme.accent)
             }
           }
-          repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+          repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
         }
       }
       Spacer(Modifier.height(12.dp))
@@ -159,57 +124,73 @@ fun ThemeScreen(
 }
 
 @Composable
+private fun SectionTitle(text: String) {
+  Text(text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 10.dp))
+}
+
+@Composable
+private fun SwatchGrid(
+  swatches: List<Swatch>,
+  usingMode: ThemeMode,
+  usingAccent: Long,
+  onChoose: (ThemeMode, Long) -> Unit,
+) {
+  swatches.chunked(8).forEach { row ->
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+      row.forEach { sw ->
+        SwatchTile(
+          swatch = sw,
+          selected = usingAccent == sw.accent && usingMode == sw.mode,
+          modifier = Modifier.weight(1f),
+        ) {
+          onChoose(sw.mode, sw.accent)
+        }
+      }
+      repeat(8 - row.size) { Spacer(Modifier.weight(1f)) }
+    }
+  }
+}
+
+@Composable
 private fun ModeCard(
   label: String,
-  brush: Brush,
-  textColor: Color,
-  badge: String?,
-  badgeColor: Color,
+  subtitle: String,
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  selected: Boolean,
   modifier: Modifier = Modifier,
   onClick: () -> Unit,
 ) {
-  Box(
+  val accent = MaterialTheme.colorScheme.primary
+  val shape = RoundedCornerShape(24.dp)
+  Column(
+    verticalArrangement = Arrangement.spacedBy(6.dp),
     modifier =
       modifier
-        .aspectRatio(2.0f)
-        .clip(RoundedCornerShape(10.dp))
-        .background(brush)
+        .clip(shape)
+        .background(if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface)
+        .border(if (selected) 1.5.dp else 1.dp, if (selected) accent else MaterialTheme.colorScheme.outlineVariant, shape)
         .clickable(onClick = onClick)
-        .testTag("theme_mode_${label.replace("\n", "_").lowercase()}"),
+        .padding(16.dp)
+        .testTag("theme_mode_${label.replace(" ", "_").lowercase()}"),
   ) {
-    Text(
-      text = label,
-      color = textColor,
-      fontSize = 17.sp,
-      fontWeight = FontWeight.Medium,
-      modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp),
-    )
-    if (badge != null) {
-      Text(
-        text = badge,
-        color = Color.White,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Bold,
-        modifier =
-          Modifier.align(Alignment.TopEnd)
-            .background(badgeColor, RoundedCornerShape(bottomStart = 8.dp))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-      )
-    }
+    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(32.dp))
+    Spacer(Modifier.height(6.dp))
+    Text(label, style = MaterialTheme.typography.titleMedium)
+    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 
 @Composable
 private fun SwatchTile(swatch: Swatch, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
   val color = Color(swatch.accent.toInt())
-  val shape = RoundedCornerShape(10.dp)
+  val shape = RoundedCornerShape(18.dp)
   Box(
     modifier =
       modifier
         .aspectRatio(1f)
         .clip(shape)
         .clickable(onClick = onClick)
-        .then(if (selected) Modifier.border(BorderStroke(3.dp, MaterialTheme.colorScheme.onSurface), shape) else Modifier),
+        .border(BorderStroke(1.dp, color.copy(alpha = 0.6f)), shape),
     contentAlignment = Alignment.Center,
   ) {
     val base = if (swatch.mode == ThemeMode.DARK) Color(0xFF2C2F3B) else Color(0xFFF1F3F8)
@@ -238,42 +219,24 @@ private fun SwatchTile(swatch: Swatch, selected: Boolean, modifier: Modifier = M
 
 @Composable
 private fun ArtTile(theme: ArtTheme, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-  val shape = RoundedCornerShape(12.dp)
-  val dark = theme.mode == ThemeMode.DARK
+  val shape = RoundedCornerShape(26.dp)
   Box(
     modifier =
       modifier
-        .aspectRatio(0.72f)
+        .height(88.dp)
         .clip(shape)
-        .background(Brush.verticalGradient(listOf(theme.top, theme.bottom)))
+        .background(Brush.linearGradient(listOf(theme.top, theme.bottom)))
         .clickable(onClick = onClick)
         .then(if (selected) Modifier.border(BorderStroke(3.dp, Color(theme.accent.toInt())), shape) else Modifier),
   ) {
-    Text(
-      text = theme.name,
-      color = if (dark) Color.White else Color(0xFF1B2A4A),
-      fontSize = 24.sp,
-      fontWeight = FontWeight.Bold,
-      modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp),
-    )
-    Box(
-      modifier =
-        Modifier.align(Alignment.Center)
-          .size(64.dp)
-          .clip(CircleShape)
-          .background(Color(theme.accent.toInt()).copy(alpha = 0.55f)),
-    )
-    Text(
-      text = if (dark) "Dark Theme" else "Light Theme",
-      color = Color.White,
-      fontSize = 14.sp,
-      fontWeight = FontWeight.SemiBold,
-      modifier =
-        Modifier.align(Alignment.BottomCenter)
-          .fillMaxWidth()
-          .background(Color.Black.copy(alpha = 0.28f))
-          .padding(vertical = 8.dp),
-      textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-    )
+    Column(modifier = Modifier.align(Alignment.CenterStart).padding(start = 20.dp)) {
+      Text(theme.name, color = Color(0xFF1B2A4A), style = MaterialTheme.typography.titleLarge)
+      Text(
+        "#%06X".format(theme.accent and 0xFFFFFF),
+        color = Color(0xFF1B2A4A).copy(alpha = 0.75f),
+        style = MaterialTheme.typography.bodyLarge,
+        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+      )
+    }
   }
 }

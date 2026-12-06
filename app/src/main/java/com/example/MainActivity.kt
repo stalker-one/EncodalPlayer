@@ -691,6 +691,7 @@ private fun EncodalAppShell(
               onShowHiddenChange = { libraryViewModel.setShowHiddenFiles(it) },
               onRecognizeNoMediaChange = { libraryViewModel.setRecognizeNoMedia(it) },
               onFieldsChange = { sz, res, nw -> libraryViewModel.setFieldVisibility(sz, res, nw) },
+              onExtrasChange = { t, d, f -> libraryViewModel.setFieldExtras(t, d, f) },
               onMediaAction = onMediaAction,
               onBulkAction = onBulkAction,
             )
@@ -704,6 +705,8 @@ private fun EncodalAppShell(
                 PlaylistsScreen(
                   playlists = libraryState.playlists,
                   recentlyPlayed = libraryState.recentlyPlayed,
+                favoritesCount = libraryState.allItems.count { it.isFavorite },
+                  favoritesCount = libraryState.allItems.count { it.isFavorite },
                   onCreatePlaylistClick = { showCreatePlaylistDialog = true },
                   onPlayPlaylist = { pl ->
                     val first = pl.items.firstOrNull()
