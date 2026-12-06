@@ -705,7 +705,6 @@ private fun EncodalAppShell(
                 PlaylistsScreen(
                   playlists = libraryState.playlists,
                   recentlyPlayed = libraryState.recentlyPlayed,
-                favoritesCount = libraryState.allItems.count { it.isFavorite },
                   favoritesCount = libraryState.allItems.count { it.isFavorite },
                   onCreatePlaylistClick = { showCreatePlaylistDialog = true },
                   onPlayPlaylist = { pl ->
