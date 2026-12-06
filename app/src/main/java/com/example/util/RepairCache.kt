@@ -1,6 +1,7 @@
 package com.example.util
 
 import android.content.Context
+import android.net.Uri
 import java.io.File
 
 /** Remembers which files were repaired so the next play is instant (no second repair). */
@@ -30,5 +31,3 @@ object RepairCache {
     }
   }
 }
-
-private typealias Uri = android.net.Uri
