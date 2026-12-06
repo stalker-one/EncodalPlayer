@@ -59,6 +59,7 @@ object AppUpdater {
                 connectTimeout = 15_000
                 readTimeout = 30_000
                 setRequestProperty("User-Agent", "EncodalPlayer-Updater")
+                setRequestProperty("Accept-Encoding", "identity")
               }
             val code = conn.responseCode
             if (code in 300..399 && hops < 6) {
@@ -94,6 +95,18 @@ object AppUpdater {
           }
           if (!isActive) {
             target.delete()
+            return@launch
+          }
+          if (total > 0 && target.length() != total) {
+            target.delete()
+            _state.value = UpdateDownload.Failed("Download was incomplete. Please retry.")
+            return@launch
+          }
+          val info =
+            app.packageManager.getPackageArchiveInfo(target.absolutePath, 0)
+          if (info == null || info.packageName != app.packageName) {
+            target.delete()
+            _state.value = UpdateDownload.Failed("Downloaded file is not a valid Encodal Player APK. Please retry.")
             return@launch
           }
           _state.value = UpdateDownload.Ready(target)
