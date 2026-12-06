@@ -107,8 +107,17 @@ fun EncodalPlayerTheme(
   val colorScheme = if (accent != null) base.withAccent(accent, darkTheme) else base
 
   val typography = remember(fontFamilyKey) { EncodalTypography.withFamily(fontFamilyFor(fontFamilyKey)) }
-  val density = LocalDensity.current
-  val scaled = remember(density, fontScale) { Density(density.density, density.fontScale * fontScale) }
+  val baseDensity = LocalDensity.current
+  val baseDp = baseDensity.density
+  val userScale = fontScale
+  // Absolute, linear text scale (independent of the system font size, no non-linear curve).
+  val scaled =
+    remember(baseDp, userScale) {
+      object : Density {
+        override val density: Float = baseDp
+        override val fontScale: Float = userScale
+      }
+    }
 
   CompositionLocalProvider(LocalDensity provides scaled) {
     MaterialTheme(

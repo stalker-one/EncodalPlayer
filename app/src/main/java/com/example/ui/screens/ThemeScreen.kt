@@ -112,6 +112,22 @@ fun ThemeScreen(
         }
       }
 
+      var sliderPx by androidx.compose.runtime.remember(settings.fontScale) {
+        androidx.compose.runtime.mutableFloatStateOf((settings.fontScale * 14f).coerceIn(10f, 24f))
+      }
+      Text(
+        "Custom size: ${sliderPx.toInt()} px",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+      )
+      androidx.compose.material3.Slider(
+        value = sliderPx,
+        onValueChange = { sliderPx = it },
+        onValueChangeFinished = { onTextStyle(sliderPx.toInt() / 14f, settings.fontFamilyKey) },
+        valueRange = 10f..24f,
+        steps = 13,
+      )
+
       SectionTitle("Font Style")
       FontChoices.chunked(3).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {

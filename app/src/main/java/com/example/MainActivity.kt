@@ -399,6 +399,7 @@ private fun EncodalAppShell(
   LaunchedEffect(externalUri) {
     if (!externalUri.isNullOrBlank()) {
       showStartupSplash = false
+      com.example.util.PendingQueue.siblings = emptyList()
       navController.navigate(PlayerRoute(directUri = externalUri))
       onConsumedExternalUri()
     }
@@ -585,6 +586,9 @@ private fun EncodalAppShell(
   }
 
   val openAudio: (com.example.data.repository.DeviceMediaFile) -> Unit = { file ->
+    com.example.util.PendingQueue.siblings =
+      mediaStoreState.folders.firstOrNull { it.bucketId == file.bucketId }?.audioFiles
+        ?: listOf(file)
     navController.navigate(PlayerRoute(directUri = file.contentUri, title = file.title, audio = true))
   }
 
@@ -693,6 +697,10 @@ private fun EncodalAppShell(
                 if (file.type == MediaStoreItemType.IMAGE) {
                   mediaForImageViewer = file.toMediaEntryEntity()
                 } else {
+                  com.example.util.PendingQueue.siblings =
+                    mediaStoreState.folders.firstOrNull { it.bucketId == file.bucketId }
+                      ?.let { f -> if (file.type == MediaStoreItemType.AUDIO) f.audioFiles else f.videos }
+                      ?: listOf(file)
                   navController.navigate(
                     PlayerRoute(
                       directUri = file.contentUri,
