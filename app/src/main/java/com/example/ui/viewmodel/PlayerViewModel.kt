@@ -199,6 +199,7 @@ class PlayerViewModel(
       }
 
       override fun onPlayerError(error: PlaybackException) {
+        if (retryTimeoutOnce(error)) return
         if (retryWithSoftwareDecoder(error)) return
         if (retryWithOtherFormat(error)) return
         _uiState.update {
@@ -452,6 +453,37 @@ class PlayerViewModel(
     return true
   }
 
+  private val timeoutRetries = mutableSetOf<String>()
+
+  /** First timeout: simply prepare again (a slow codec start often succeeds the second time). */
+  private fun retryTimeoutOnce(error: PlaybackException): Boolean {
+    if (error.errorCode != PlaybackException.ERROR_CODE_TIMEOUT) return false
+    val mc = controller ?: return false
+    val item = mc.currentMediaItem ?: return false
+    if (!timeoutRetries.add(item.mediaId)) return false
+    val index = mc.currentMediaItemIndex
+    val position = mc.currentPosition
+    mc.prepare()
+    mc.seekTo(index, position)
+    mc.play()
+    return true
+  }
+
+  /** Lets the user pick HW / HW+ / SW decoding while a video is open; restarts at the same spot. */
+  fun switchDecoder(mode: com.example.data.local.DecoderMode) {
+    com.example.player.DecoderOverride.mode = mode
+    viewModelScope.launch { preferences.setDecoderMode(mode) }
+    val mc = controller ?: return
+    val index = mc.currentMediaItemIndex
+    val position = mc.currentPosition
+    _uiState.update { it.copy(errorMessage = null) }
+    mc.stop()
+    mc.prepare()
+    mc.seekTo(index, position)
+    mc.play()
+    showToast("Decoder: ${mode.label}")
+  }
+
   private val decoderRetries = mutableSetOf<String>()
 
   /** A phone decoder that rejects a file (odd profile/level) often plays fine in software. */
@@ -464,7 +496,8 @@ class PlayerViewModel(
         error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
         error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
         error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ||
-        error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED
+        error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ||
+        error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT
     if (!decoderProblem || !decoderRetries.add(item.mediaId)) return false
     com.example.player.DecoderOverride.mode = com.example.data.local.DecoderMode.SW
     val index = mc.currentMediaItemIndex
@@ -477,7 +510,8 @@ class PlayerViewModel(
   }
 
   private fun friendlyError(error: PlaybackException): String =
-    friendlyErrorBase(error) + " [" + error.errorCodeName + "]"
+    friendlyErrorBase(error) + " [" + error.errorCodeName + "]" +
+      (error.cause?.message?.takeIf { it.isNotBlank() }?.let { "\n" + it.take(160) } ?: "")
 
   private fun friendlyErrorBase(error: PlaybackException): String =
     when (error.errorCode) {

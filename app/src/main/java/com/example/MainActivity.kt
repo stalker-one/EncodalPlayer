@@ -333,30 +333,23 @@ private fun EncodalAppShell(
   if (pendingUpdate != null && !updatePromptDismissed) {
     androidx.compose.material3.AlertDialog(
       onDismissRequest = { updatePromptDismissed = true },
-      title = { Text("Update available") },
+      title = { Text("What's new") },
       text = {
         Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
           Text(
-            pendingUpdate.releaseTitle.ifBlank { pendingUpdate.latestTag },
-            style = MaterialTheme.typography.titleMedium,
-          )
-          Text(
             buildString {
-              append(pendingUpdate.currentVersion)
-              append("  →  ")
-              append(pendingUpdate.latestTag)
+              append(pendingUpdate.releaseTitle.ifBlank { pendingUpdate.latestTag })
               if (pendingUpdate.apkSizeBytes > 0L) {
-                append("\nDownload size: ")
+                append("  ·  ")
                 append(com.example.util.formatFileSize(pendingUpdate.apkSizeBytes))
               }
             },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
           )
-          Text("What's new", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
           Column(
             modifier =
-              Modifier.heightIn(max = 220.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())
+              Modifier.heightIn(max = 240.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())
           ) {
             Text(
               pendingUpdate.releaseNotes.ifBlank { "Bug fixes and improvements." },

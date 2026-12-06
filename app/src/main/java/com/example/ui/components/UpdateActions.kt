@@ -1,7 +1,5 @@
 package com.example.ui.components
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +45,7 @@ fun UpdateActions(apkUrl: String?, releaseUrl: String, modifier: Modifier = Modi
         OutlinedButton(onClick = { AppUpdater.reset() }) { Text("Cancel") }
       }
       is UpdateDownload.Ready -> {
+        androidx.compose.runtime.LaunchedEffect(d.file) { AppUpdater.autoInstall(context, d.file) }
         Button(
           onClick = { AppUpdater.install(context, d.file) },
           modifier = Modifier.fillMaxWidth().testTag("install_update_btn"),
@@ -55,7 +54,7 @@ fun UpdateActions(apkUrl: String?, releaseUrl: String, modifier: Modifier = Modi
           Text("  Install update")
         }
         Text(
-          "If Android asks, allow installs from Encodal Player, then tap Install update again.",
+          "If Android asks, allow installs from Encodal Player, then tap Install update.",
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -77,15 +76,6 @@ fun UpdateActions(apkUrl: String?, releaseUrl: String, modifier: Modifier = Modi
   }
 }
 
-private fun startDownload(context: android.content.Context, apkUrl: String?, releaseUrl: String) {
-  if (apkUrl != null) {
-    AppUpdater.download(context, apkUrl)
-  } else {
-    // The release has no APK asset attached; the only option left is its page.
-    runCatching {
-      context.startActivity(
-        Intent(Intent.ACTION_VIEW, Uri.parse(releaseUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-      )
-    }
-  }
+private fun startDownload(context: android.content.Context, apkUrl: String?, @Suppress("UNUSED_PARAMETER") releaseUrl: String) {
+  if (apkUrl != null) AppUpdater.download(context, apkUrl)
 }

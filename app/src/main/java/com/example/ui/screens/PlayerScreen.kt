@@ -370,6 +370,14 @@ fun PlayerScreen(
             }
             Button(onClick = onBack) { Text("Back") }
           }
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.OutlinedButton(
+              onClick = { viewModel.switchDecoder(com.example.data.local.DecoderMode.SW) },
+            ) { Text("Try SW", color = Color.White) }
+            androidx.compose.material3.OutlinedButton(
+              onClick = { viewModel.switchDecoder(com.example.data.local.DecoderMode.HW) },
+            ) { Text("Try HW", color = Color.White) }
+          }
         }
       }
     }
@@ -444,16 +452,31 @@ fun PlayerScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
               )
-              Surface(
-                color = ElectricCyan.copy(alpha = 0.22f),
-                shape = RoundedCornerShape(4.dp),
-              ) {
-                Text(
-                  text = uiState.decoderBadge,
-                  style = MaterialTheme.typography.labelSmall,
-                  color = ElectricCyan,
-                  modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                )
+              var decoderMenu by remember { mutableStateOf(false) }
+              Box {
+                Surface(
+                  color = ElectricCyan.copy(alpha = 0.22f),
+                  shape = RoundedCornerShape(4.dp),
+                  modifier = Modifier.clickable { decoderMenu = true },
+                ) {
+                  Text(
+                    text = uiState.decoderBadge,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ElectricCyan,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                  )
+                }
+                DropdownMenu(expanded = decoderMenu, onDismissRequest = { decoderMenu = false }) {
+                  com.example.data.local.DecoderMode.values().forEach { mode ->
+                    DropdownMenuItem(
+                      text = { Text(mode.label) },
+                      onClick = {
+                        decoderMenu = false
+                        viewModel.switchDecoder(mode)
+                      },
+                    )
+                  }
+                }
               }
             }
             if (uiState.sleepTimerSecondsLeft > 0) {

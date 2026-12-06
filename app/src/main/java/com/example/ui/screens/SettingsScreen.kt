@@ -196,124 +196,91 @@ fun SettingsScreen(
     }
     if (section == SettingsSection.GENERAL) {
     item {
-      SettingsCard(title = "App Updates") {
-        Row(
+      val upd = updateState
+      val notes =
+        when (upd) {
+          is UpdateCheckResult.UpdateAvailable -> upd.releaseNotes
+          is UpdateCheckResult.UpToDate -> upd.releaseNotes
+          else -> ""
+        }
+      Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Surface(
+          color = MaterialTheme.colorScheme.surface,
+          shape = RoundedCornerShape(24.dp),
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
         ) {
-          Column {
-            Text("Installed Version", style = MaterialTheme.typography.titleSmall)
-            Text(
-              "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
-              style = MaterialTheme.typography.labelMedium,
-              color = ElectricCyan,
-            )
-          }
-          Button(
-            onClick = {
-              onUpdateGithubRepo(repoInput)
-              onCheckForUpdates()
-            },
-            enabled = updateState !is UpdateCheckResult.Checking,
-            colors =
-              ButtonDefaults.buttonColors(
-                containerColor = ElectricCyan,
-                contentColor = ObsidianBg,
-              ),
-            modifier = Modifier.testTag("check_updates_btn"),
+          Column(
+            modifier = Modifier.padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            if (updateState is UpdateCheckResult.Checking) {
-              CircularProgressIndicator(
-                color = ObsidianBg,
-                strokeWidth = 2.dp,
-                modifier = Modifier.size(16.dp),
+            Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(24.dp)) {
+              Icon(
+                Icons.Default.CloudDownload,
+                null,
+                tint = Color.White,
+                modifier = Modifier.padding(24.dp).size(40.dp),
               )
-              Spacer(modifier = Modifier.width(6.dp))
-              Text("Checking...", fontWeight = FontWeight.Bold)
-            } else {
-              Icon(Icons.Default.Refresh, null, modifier = Modifier.size(18.dp))
-              Spacer(modifier = Modifier.width(6.dp))
-              Text("Check Update", fontWeight = FontWeight.Bold)
+            }
+            Text(
+              when (upd) {
+                is UpdateCheckResult.UpdateAvailable -> "Update available"
+                is UpdateCheckResult.UpToDate -> "You're up to date"
+                is UpdateCheckResult.Checking -> "Checking…"
+                is UpdateCheckResult.Error -> "Couldn't check for updates"
+                else -> "App update"
+              },
+              style = MaterialTheme.typography.titleLarge,
+            )
+            Text(
+              "Installed: v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            when (upd) {
+              is UpdateCheckResult.UpToDate ->
+                Text("This is the newest version.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              is UpdateCheckResult.Error ->
+                Text(upd.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+              is UpdateCheckResult.UpdateAvailable -> {
+                Text(
+                  buildString {
+                    append(upd.releaseTitle.ifBlank { upd.latestTag })
+                    if (upd.apkSizeBytes > 0L) append("  ·  " + com.example.util.formatFileSize(upd.apkSizeBytes))
+                  },
+                  style = MaterialTheme.typography.titleSmall,
+                  color = MaterialTheme.colorScheme.primary,
+                )
+                com.example.ui.components.UpdateActions(
+                  apkUrl = upd.apkDownloadUrl,
+                  releaseUrl = upd.releaseUrl,
+                )
+              }
+              else -> {}
+            }
+            Button(
+              onClick = { onCheckForUpdates() },
+              enabled = upd !is UpdateCheckResult.Checking,
+              modifier = Modifier.fillMaxWidth().testTag("check_updates_btn"),
+            ) {
+              Text(if (upd is UpdateCheckResult.Checking) "Checking..." else "Check again")
             }
           }
         }
-
-        when (updateState) {
-          is UpdateCheckResult.UpToDate -> {
-            Surface(
-              color = MintAccent.copy(alpha = 0.14f),
-              shape = RoundedCornerShape(12.dp),
-              modifier = Modifier.fillMaxWidth(),
-            ) {
-              Row(
-                modifier = Modifier.padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                Icon(Icons.Default.CheckCircle, null, tint = MintAccent)
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(
-                    "You are on the latest release (${updateState.latestTag})",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MintAccent,
-                  )
-                }
-              }
+        if (notes.isNotBlank() || upd is UpdateCheckResult.UpdateAvailable || upd is UpdateCheckResult.UpToDate) {
+          Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+              Text("What's new in this version", style = MaterialTheme.typography.titleMedium)
+              Text(
+                notes.ifBlank { "Bug fixes and improvements." },
+                style = MaterialTheme.typography.bodyMedium,
+              )
             }
           }
-          is UpdateCheckResult.UpdateAvailable -> {
-            Surface(
-              color = ElectricCyan.copy(alpha = 0.14f),
-              shape = RoundedCornerShape(12.dp),
-              modifier =
-                Modifier.fillMaxWidth()
-                  .border(1.dp, ElectricCyan.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
-            ) {
-              Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                Text(
-                  "Update Available: ${updateState.releaseTitle}",
-                  style = MaterialTheme.typography.titleSmall,
-                  color = ElectricCyan,
-                )
-                if (updateState.apkSizeBytes > 0L) {
-                  Text(
-                    "Download size: ${com.example.util.formatFileSize(updateState.apkSizeBytes)}",
-                    style = MaterialTheme.typography.bodySmall,
-                  )
-                }
-                Text("What's new", style = MaterialTheme.typography.labelLarge, color = ElectricCyan)
-                Text(
-                  updateState.releaseNotes.ifBlank { "Bug fixes and improvements." },
-                  style = MaterialTheme.typography.bodySmall,
-                  maxLines = 8,
-                  overflow = TextOverflow.Ellipsis,
-                )
-                com.example.ui.components.UpdateActions(
-                  apkUrl = updateState.apkDownloadUrl,
-                  releaseUrl = updateState.releaseUrl,
-                )
-                Text(
-                  text = "Tip: If upgrading from a very old build shows a package conflict, uninstall the old version once; all new builds share the same signing key.",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-            }
-          }
-          is UpdateCheckResult.Error -> {
-            Text(
-              text = updateState.message,
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.error,
-            )
-          }
-          UpdateCheckResult.Idle,
-          UpdateCheckResult.Checking -> {}
         }
       }
     }
@@ -727,7 +694,7 @@ enum class SettingsSection(val title: String, val subtitle: String, val icon: Im
   DECODER("Decoder", "HW / HW+ / SW acceleration preferences", Icons.Outlined.Memory),
   AUDIO("Audio", "Mono mix, offload & normalization", Icons.AutoMirrored.Outlined.VolumeUp),
   SUBTITLE("Subtitle", "Live font preview, color & backdrop", Icons.Outlined.Subtitles),
-  GENERAL("General", "Version info & GitHub release updates", Icons.Outlined.Tune),
+  GENERAL("General", "Version info & app updates", Icons.Outlined.Tune),
   DEVELOPMENT("Development", "Debug HUD & library cache reset", Icons.Outlined.Code),
   APP_LANGUAGE("App Language", "Interface language selection", Icons.Outlined.Language),
 }
