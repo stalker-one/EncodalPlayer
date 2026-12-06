@@ -95,6 +95,9 @@ private fun androidx.compose.material3.ColorScheme.withAccent(accent: Color, dar
     )
   }
 
+/** Untouched density (default text size, default interface size) for chrome that must not change. */
+val LocalBaseDensity = androidx.compose.runtime.staticCompositionLocalOf<Density> { Density(1f) }
+
 @Composable
 fun EncodalPlayerTheme(
   darkTheme: Boolean = true,
@@ -121,7 +124,15 @@ fun EncodalPlayerTheme(
       }
     }
 
-  CompositionLocalProvider(LocalDensity provides scaled) {
+  val defaultDensity =
+    remember(baseDensity.density) {
+      object : Density {
+        override val density: Float = baseDensity.density
+        override val fontScale: Float = 1f
+      }
+    }
+
+  CompositionLocalProvider(LocalDensity provides scaled, LocalBaseDensity provides defaultDensity) {
     MaterialTheme(
       colorScheme = colorScheme,
       typography = typography,

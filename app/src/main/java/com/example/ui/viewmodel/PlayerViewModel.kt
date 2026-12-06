@@ -199,6 +199,7 @@ class PlayerViewModel(
       }
 
       override fun onPlayerError(error: PlaybackException) {
+        if (retryWithSoftwareDecoder(error)) return
         if (retryWithOtherFormat(error)) return
         _uiState.update {
           it.copy(isBuffering = false, errorMessage = friendlyError(error))
@@ -366,6 +367,17 @@ class PlayerViewModel(
         ensureControllerConnected()
       }
 
+      // Safety net: if playback never started (stuck paused at 0:00 with no error), kick it off.
+      viewModelScope.launch {
+        kotlinx.coroutines.delay(2500)
+        val mc = controller ?: return@launch
+        if (generation == loadGeneration && _uiState.value.errorMessage == null &&
+            !mc.playWhenReady && mc.currentPosition <= resumePos + 500L) {
+          if (mc.playbackState == androidx.media3.common.Player.STATE_IDLE) mc.prepare()
+          mc.play()
+        }
+      }
+
       // Step 2: build the real queue in the background, then splice the siblings in around the
       // item that is already playing (no restart, no rebuffer).
       val allMedia = repository.allMedia.first()
@@ -440,7 +452,34 @@ class PlayerViewModel(
     return true
   }
 
+  private val decoderRetries = mutableSetOf<String>()
+
+  /** A phone decoder that rejects a file (odd profile/level) often plays fine in software. */
+  private fun retryWithSoftwareDecoder(error: PlaybackException): Boolean {
+    val mc = controller ?: return false
+    val item = mc.currentMediaItem ?: return false
+    val decoderProblem =
+      error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+        error.errorCode == PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ||
+        error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+        error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
+        error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ||
+        error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED
+    if (!decoderProblem || !decoderRetries.add(item.mediaId)) return false
+    com.example.player.DecoderOverride.mode = com.example.data.local.DecoderMode.SW
+    val index = mc.currentMediaItemIndex
+    val position = mc.currentPosition
+    mc.prepare()
+    mc.seekTo(index, position)
+    mc.play()
+    showToast("Retrying with software decoder")
+    return true
+  }
+
   private fun friendlyError(error: PlaybackException): String =
+    friendlyErrorBase(error) + " [" + error.errorCodeName + "]"
+
+  private fun friendlyErrorBase(error: PlaybackException): String =
     when (error.errorCode) {
       PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ->
         "This phone cannot decode this video (resolution, 10-bit or HDR profile too high). Try Settings > Decoder > SW."
