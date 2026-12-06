@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +66,8 @@ fun PlaylistsScreen(
   audioFiles: List<DeviceMediaFile>,
   onPlayDeviceAudio: (DeviceMediaFile) -> Unit,
   modifier: Modifier = Modifier,
+  favoritesCount: Int = 0,
+  onBrowseLibrary: () -> Unit = {},
 ) {
   LazyColumn(
     contentPadding = PaddingValues(16.dp),
@@ -69,64 +75,54 @@ fun PlaylistsScreen(
     modifier = modifier.fillMaxSize(),
   ) {
     item(contentType = "music_hero") {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-          Text("Encodal Music", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-          Text(
-            "HI-RES LOSSLESS AUDIO ENGINE",
-            style = MaterialTheme.typography.labelSmall,
-            color = ElectricCyan,
-            letterSpacing = 1.1.sp,
-          )
-        }
-        Button(
-          onClick = onCreatePlaylistClick,
-          colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
-          modifier = Modifier.testTag("new_playlist_btn"),
-        ) {
-          Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(4.dp))
-          Text("Playlist", fontWeight = FontWeight.Bold)
-        }
-      }
-
-      Spacer(modifier = Modifier.height(8.dp))
-      Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        shape = RoundedCornerShape(22.dp),
-        modifier = Modifier.fillMaxWidth().border(1.dp, ElectricCyan.copy(alpha = 0.28f), RoundedCornerShape(22.dp)),
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(16.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-          Surface(
-            color = ElectricCyan.copy(alpha = 0.14f),
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.size(104.dp),
-          ) {
-            Box(contentAlignment = Alignment.Center) {
-              Icon(Icons.Default.MusicNote, null, tint = ElectricCyan, modifier = Modifier.size(54.dp))
-            }
-          }
-          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Your Sound. Your Space.", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text(
-              "Device audio, favourites, recent tracks and playlists in one place.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+      Box(
+        modifier =
+          Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(32.dp))
+            .background(
+              androidx.compose.ui.graphics.Brush.linearGradient(
+                listOf(Color(0xFF1D4ED8), Color(0xFF0B1220), Color(0xFF05070B))
+              )
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-              listOf("DEVICE AUDIO", "PLAYLISTS").forEach { tag ->
-                Surface(color = ElectricCyan.copy(alpha = 0.12f), shape = RoundedCornerShape(6.dp)) {
-                  Text(tag, color = ElectricCyan, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
-                }
-              }
+            .padding(horizontal = 24.dp, vertical = 22.dp)
+      ) {
+        Icon(
+          Icons.Default.Album,
+          contentDescription = null,
+          tint = Color.White.copy(alpha = 0.16f),
+          modifier = Modifier.align(Alignment.CenterEnd).size(96.dp),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(
+            "ENCODAL MUSIC",
+            color = Color(0xFF7DD3FC),
+            style = MaterialTheme.typography.labelLarge,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            letterSpacing = 2.sp,
+          )
+          Text("Collections & Mixes", color = Color.White, style = MaterialTheme.typography.headlineMedium)
+          Text(
+            "$favoritesCount favorites · ${playlists.size} custom playlists",
+            color = Color.White.copy(alpha = 0.75f),
+            style = MaterialTheme.typography.bodyLarge,
+          )
+          Spacer(Modifier.height(6.dp))
+          Surface(
+            color = Color.White.copy(alpha = 0.14f),
+            shape = RoundedCornerShape(16.dp),
+            modifier =
+              Modifier.clip(RoundedCornerShape(16.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
+                .clickable(onClick = onCreatePlaylistClick)
+                .testTag("new_playlist_btn"),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(Icons.Default.Add, null, tint = Color.White, modifier = Modifier.size(20.dp))
+              Text("New Playlist", color = Color.White, style = MaterialTheme.typography.titleMedium)
             }
           }
         }
@@ -135,125 +131,67 @@ fun PlaylistsScreen(
 
     if (recentlyPlayed.isNotEmpty()) {
       item {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          Icon(Icons.Default.History, null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
-          Text("Recently Played", style = MaterialTheme.typography.titleMedium)
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Recently Played", style = MaterialTheme.typography.titleLarge)
+        Spacer(modifier = Modifier.height(10.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
           items(recentlyPlayed, key = { "recent_${it.id}" }) { entry ->
-            Column(
+            Surface(
+              color = MaterialTheme.colorScheme.surface,
+              shape = RoundedCornerShape(20.dp),
               modifier =
-                Modifier.width(156.dp)
-                  .clip(RoundedCornerShape(12.dp))
+                Modifier.width(176.dp)
+                  .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
+                  .clip(RoundedCornerShape(20.dp))
                   .clickable { onPlayRecent(entry) },
             ) {
-              MediaThumbnailBox(
-                entry = entry,
-                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-              )
-              Spacer(modifier = Modifier.height(6.dp))
-              Text(
-                text = entry.title,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-          }
-        }
-      }
-    }
-
-
-    item {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        Icon(Icons.Default.MusicNote, null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
-        Text("Device Music (${audioFiles.size})", style = MaterialTheme.typography.titleMedium)
-      }
-    }
-
-    if (audioFiles.isEmpty()) {
-      item {
-        Card(
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-          shape = RoundedCornerShape(16.dp),
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            Icon(Icons.Default.MusicNote, null, tint = ElectricCyan, modifier = Modifier.size(28.dp))
-            Column {
-              Text("No device audio found", style = MaterialTheme.typography.titleSmall)
-              Text(
-                "Audio files on your device will appear here automatically.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-          }
-        }
-      }
-    } else {
-      items(audioFiles, key = { "audio_${it.id}_${it.bucketId}" }, contentType = { "audio_file" }) { audio ->
-        Card(
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-          shape = RoundedCornerShape(14.dp),
-          modifier = Modifier.fillMaxWidth().clickable { onPlayDeviceAudio(audio) },
-        ) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            Surface(
-              color = ElectricCyan.copy(alpha = 0.14f),
-              shape = RoundedCornerShape(10.dp),
-              modifier = Modifier.size(44.dp),
-            ) {
-              Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.MusicNote, null, tint = ElectricCyan, modifier = Modifier.size(24.dp))
+              Column {
+                MediaThumbnailBox(
+                  entry = entry,
+                  showFormatBadge = false,
+                  modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+                )
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                  Text(
+                    text = entry.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                  Text(
+                    text = entry.folderName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
               }
             }
-            Column(modifier = Modifier.weight(1f)) {
-              Text(audio.title.ifBlank { audio.displayName }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-              Text(
-                audio.folderName,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-            Icon(Icons.Default.PlayArrow, "Play audio", tint = ElectricCyan)
           }
         }
       }
     }
 
     item {
-      Text("Your Playlists", style = MaterialTheme.typography.titleMedium)
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Custom Playlists", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        TextButton(onClick = onCreatePlaylistClick) {
+          Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
+          Spacer(Modifier.width(4.dp))
+          Text("Create", style = MaterialTheme.typography.titleMedium)
+        }
+      }
     }
 
     if (playlists.isEmpty()) {
       item {
         Card(
           colors =
-            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-          shape = RoundedCornerShape(18.dp),
+            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+          shape = RoundedCornerShape(28.dp),
           modifier =
             Modifier.fillMaxWidth()
-              .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp)),
+              .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(28.dp)),
         ) {
           Column(
             modifier = Modifier.fillMaxWidth().padding(24.dp),
@@ -263,15 +201,18 @@ fun PlaylistsScreen(
             Icon(
               Icons.AutoMirrored.Filled.PlaylistPlay,
               null,
-              tint = ElectricCyan,
-              modifier = Modifier.size(36.dp),
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.size(48.dp),
             )
-            Text("No custom playlists yet", style = MaterialTheme.typography.titleSmall)
+            Text("No Custom Playlists", style = MaterialTheme.typography.titleLarge)
             Text(
-              "Tap New above or use the menu on any video to build a custom queue.",
-              style = MaterialTheme.typography.bodySmall,
+              "Organize your audio or video tracks into quick mixes.",
+              style = MaterialTheme.typography.bodyMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            TextButton(onClick = onBrowseLibrary) {
+              Text("Browse Library", style = MaterialTheme.typography.titleMedium)
+            }
           }
         }
       }

@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Delete
@@ -165,6 +170,7 @@ fun LibraryScreen(
   onShowHiddenChange: (Boolean) -> Unit = {},
   onRecognizeNoMediaChange: (Boolean) -> Unit = {},
   onFieldsChange: (Boolean, Boolean, Boolean) -> Unit = { _, _, _ -> },
+  onExtrasChange: (Boolean, Boolean, Boolean) -> Unit = { _, _, _ -> },
   onMediaAction: (MediaMenuAction, MediaTarget) -> Unit = { _, _ -> },
   onBulkAction: (MediaMenuAction, List<MediaTarget>) -> Unit = { _, _ -> },
 ) {
@@ -255,6 +261,9 @@ fun LibraryScreen(
           fieldSize = settings.fieldShowSize,
           fieldResolution = settings.fieldShowResolution,
           fieldNewTag = settings.fieldShowNewTag,
+          fieldThumbnails = settings.fieldShowThumbnails,
+          fieldDate = settings.fieldShowDate,
+          fieldFormat = settings.fieldShowFormat,
         ),
       onDismiss = { showOptions = false },
       onApply = { o ->
@@ -272,6 +281,11 @@ fun LibraryScreen(
             o.fieldResolution != settings.fieldShowResolution ||
             o.fieldNewTag != settings.fieldShowNewTag) {
           onFieldsChange(o.fieldSize, o.fieldResolution, o.fieldNewTag)
+        }
+        if (o.fieldThumbnails != settings.fieldShowThumbnails ||
+            o.fieldDate != settings.fieldShowDate ||
+            o.fieldFormat != settings.fieldShowFormat) {
+          onExtrasChange(o.fieldThumbnails, o.fieldDate, o.fieldFormat)
         }
       },
     )
@@ -349,12 +363,19 @@ private fun FoldersRoot(
   val focusRequester = remember { FocusRequester() }
   Column(modifier = Modifier.fillMaxSize()) {
     // Pinned top bar: stays visible while the list scrolls.
-    FoldersTopBar(
-      isGridMode = uiState.isGridMode && !searching,
+    LocalHeader(
+      query = uiState.searchQuery,
+      focusRequester = focusRequester,
+      mediaCount = mediaStoreState.folders.sumOf { it.totalCount },
+      totalBytes = mediaStoreState.folders.sumOf { it.totalSizeBytes },
       isImporting = uiState.isImporting,
-      onSearch = { runCatching { focusRequester.requestFocus() } },
+      onSearchQueryChanged = onSearchQueryChanged,
+      onRefresh = onRefreshMediaStore,
       onOpenOptions = onOpenOptions,
-      onToggleGridMode = onToggleGridMode,
+      onOpenTransfer = onOpenTransfer,
+      onPickVideos = onPickVideos,
+      onOpenFolder = onOpenFolder,
+      onOpenStreamDialog = onOpenStreamDialog,
     )
     FoldersBody(
       uiState = uiState,
@@ -382,36 +403,107 @@ private fun FoldersRoot(
 }
 
 @Composable
-private fun FoldersTopBar(
-  isGridMode: Boolean,
+private fun LocalHeader(
+  query: String,
+  focusRequester: FocusRequester,
+  mediaCount: Int,
+  totalBytes: Long,
   isImporting: Boolean,
-  onSearch: () -> Unit,
+  onSearchQueryChanged: (String) -> Unit,
+  onRefresh: () -> Unit,
   onOpenOptions: () -> Unit,
-  onToggleGridMode: () -> Unit,
+  onOpenTransfer: () -> Unit,
+  onPickVideos: () -> Unit,
+  onOpenFolder: () -> Unit,
+  onOpenStreamDialog: () -> Unit,
 ) {
-  Row(
-    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-    verticalAlignment = Alignment.CenterVertically,
+  val context = androidx.compose.ui.platform.LocalContext.current
+  val primary = MaterialTheme.colorScheme.primary
+  Column(
+    modifier =
+      Modifier.fillMaxWidth()
+        .background(Brush.verticalGradient(listOf(primary.copy(alpha = 0.22f), MaterialTheme.colorScheme.background)))
   ) {
-    Text(
-      text = "Folders",
-      style = MaterialTheme.typography.headlineSmall,
-      fontWeight = FontWeight.Bold,
-      modifier = Modifier.weight(1f),
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Box(
+        modifier = Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF0B1220)),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(Icons.Default.PlayArrow, null, tint = Color(0xFF3B82F6), modifier = Modifier.size(28.dp))
+      }
+      Column(modifier = Modifier.weight(1f)) {
+        Text("Encodal Player", style = MaterialTheme.typography.titleLarge)
+        Text(
+          "$mediaCount media · ${formatFileSize(totalBytes)}",
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      if (isImporting) CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+      SquareHeaderButton(Icons.Default.Sync, "Refresh", onRefresh)
+      SquareHeaderButton(Icons.Default.Tune, "View options", onOpenOptions, Modifier.testTag("view_options_btn"))
+    }
+    OutlinedTextField(
+      value = query,
+      onValueChange = onSearchQueryChanged,
+      placeholder = { Text("Search videos, music, photos...") },
+      leadingIcon = { Icon(Icons.Default.Search, null) },
+      trailingIcon = {
+        if (query.isNotEmpty()) {
+          IconButton(onClick = { onSearchQueryChanged("") }) { Icon(Icons.Default.Close, "Clear search") }
+        }
+      },
+      singleLine = true,
+      shape = RoundedCornerShape(18.dp),
+      colors =
+        OutlinedTextFieldDefaults.colors(
+          focusedBorderColor = primary,
+          unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+          focusedContainerColor = MaterialTheme.colorScheme.surface,
+          unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+        ),
+      modifier =
+        Modifier.fillMaxWidth()
+          .padding(horizontal = 16.dp, vertical = 12.dp)
+          .focusRequester(focusRequester)
+          .testTag("library_search_input"),
     )
-    if (isImporting) {
-      CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+    Row(
+      modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      ActionChip("Media Access", Icons.Default.VerifiedUser, Color(0xFF10B981)) {
+        runCatching {
+          context.startActivity(
+            android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+              .setData(android.net.Uri.parse("package:${context.packageName}"))
+              .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+          )
+        }
+      }
+      ActionChip("File Transfer", Icons.Default.Share, Color(0xFF5B6CE0), onOpenTransfer)
+      ActionChip("Add Media", Icons.Default.Add, Color(0xFF10B981), onPickVideos)
+      ActionChip("Link Folder", Icons.Default.CreateNewFolder, Color(0xFFF59E0B), onOpenFolder)
+      ActionChip("Stream URL", Icons.Default.Link, Color(0xFFA78BFA), onOpenStreamDialog)
     }
-    IconButton(onClick = onOpenOptions, modifier = Modifier.testTag("view_options_btn")) {
-      Icon(Icons.Outlined.FolderCopy, contentDescription = "View options")
-    }
-    IconButton(onClick = onSearch) { Icon(Icons.Default.Search, contentDescription = "Search") }
-    IconButton(onClick = onToggleGridMode, modifier = Modifier.testTag("view_mode_toggle_btn")) {
-      Icon(
-        if (isGridMode) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-        contentDescription = "Toggle list or grid view",
-      )
-    }
+    Spacer(Modifier.height(12.dp))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+  }
+}
+
+@Composable
+private fun SquareHeaderButton(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+  Surface(
+    color = MaterialTheme.colorScheme.surface,
+    shape = RoundedCornerShape(16.dp),
+    shadowElevation = 2.dp,
+    modifier = modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
+  ) {
+    Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = description) }
   }
 }
 
@@ -455,6 +547,8 @@ private fun FoldersBody(
               summary = folder.toFolderSummary(),
               subtitle = folder.relativePath.trim('/').let { if (it.isEmpty()) "Internal storage" else "/$it" },
               onClick = { onSelectMediaStoreFolder(folder.bucketId) },
+              thumb =
+                (folder.videos.firstOrNull() ?: folder.images.firstOrNull())?.toMediaEntryEntity(),
             )
           )
         }
@@ -470,6 +564,7 @@ private fun FoldersBody(
                 summary = group,
                 subtitle = "Linked library",
                 onClick = { onFolderSelected(group.name) },
+                thumb = uiState.allItems.firstOrNull { it.folderName == group.name && !it.isAudioOnly },
               )
             )
           }
@@ -622,14 +717,9 @@ private fun folderRowOf(
   summary: FolderSummary,
   subtitle: String,
   onClick: () -> Unit,
+  thumb: MediaEntryEntity? = null,
 ): FolderRowUi {
-  val countLabel =
-    when {
-      summary.videoCount > 0 -> "${summary.videoCount} video${if (summary.videoCount == 1) "" else "s"}"
-      summary.audioCount > 0 -> "${summary.audioCount} audio"
-      summary.imageCount > 0 -> "${summary.imageCount} photo${if (summary.imageCount == 1) "" else "s"}"
-      else -> "${summary.fileCount} item${if (summary.fileCount == 1) "" else "s"}"
-    }
+  val countLabel = "${summary.fileCount} file${if (summary.fileCount == 1) "" else "s"}"
   return FolderRowUi(
     key = key,
     name = summary.name,
@@ -638,6 +728,7 @@ private fun folderRowOf(
     sizeLabel = formatFileSize(summary.totalSizeBytes),
     tint = folderTintFor(summary.name),
     onClick = onClick,
+    thumb = thumb,
   )
 }
 
@@ -667,38 +758,6 @@ private fun FoldersHeader(
   onOpenStreamDialog: () -> Unit,
 ) {
   Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-    OutlinedTextField(
-      value = query,
-      onValueChange = onSearchQueryChanged,
-      placeholder = { Text("Search device folders or videos...") },
-      leadingIcon = { Icon(Icons.Default.Search, null) },
-      trailingIcon = {
-        if (query.isNotEmpty()) {
-          IconButton(onClick = { onSearchQueryChanged("") }) { Icon(Icons.Default.Close, "Clear search") }
-        }
-      },
-      singleLine = true,
-      shape = RoundedCornerShape(14.dp),
-      colors =
-        OutlinedTextFieldDefaults.colors(
-          focusedBorderColor = ElectricCyan,
-          unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-          focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-          unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-      modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).testTag("library_search_input"),
-    )
-
-    Row(
-      modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      ActionChip("File Transfer", Icons.Default.Share, Color(0xFF34D399), onOpenTransfer)
-      ActionChip("Add Media", Icons.Default.PermMedia, ElectricCyan, onPickVideos)
-      ActionChip("Link Folder", Icons.Default.CreateNewFolder, Color(0xFFA78BFA), onOpenFolder)
-      ActionChip("Stream URL", Icons.Default.Link, Color(0xFFFBBF24), onOpenStreamDialog)
-    }
-
     Row(
       modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
@@ -749,20 +808,20 @@ private fun HeaderIconButton(
 @Composable
 private fun ActionChip(label: String, icon: ImageVector, tint: Color, onClick: () -> Unit) {
   Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    shape = RoundedCornerShape(12.dp),
+    color = MaterialTheme.colorScheme.surface,
+    shape = RoundedCornerShape(18.dp),
     modifier =
-      Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
-        .clip(RoundedCornerShape(12.dp))
+      Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
+        .clip(RoundedCornerShape(18.dp))
         .clickable(onClick = onClick),
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+      modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(7.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
-      Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+      Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+      Text(label, style = MaterialTheme.typography.titleSmall)
     }
   }
 }

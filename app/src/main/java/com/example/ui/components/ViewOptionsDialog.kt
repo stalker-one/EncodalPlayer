@@ -17,6 +17,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -74,6 +78,9 @@ data class ViewOptions(
   val fieldSize: Boolean,
   val fieldResolution: Boolean,
   val fieldNewTag: Boolean,
+  val fieldThumbnails: Boolean = true,
+  val fieldDate: Boolean = false,
+  val fieldFormat: Boolean = true,
 )
 
 private fun LibrarySort.icon(): ImageVector =
@@ -105,6 +112,7 @@ private val SortOrderInDialog =
     LibrarySort.TYPE,
   )
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ViewOptionsDialog(
   initial: ViewOptions,
@@ -112,183 +120,200 @@ fun ViewOptionsDialog(
   onDismiss: () -> Unit,
 ) {
   var draft by remember { mutableStateOf(initial) }
-  var fieldsOpen by remember { mutableStateOf(false) }
+  var fieldsOpen by remember { mutableStateOf(true) }
   var advancedOpen by remember { mutableStateOf(true) }
-  val accent = MaterialTheme.colorScheme.primary
-  val muted = MaterialTheme.colorScheme.onSurfaceVariant
+  val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  // Choices apply when the sheet closes (X or swipe down).
+  val close = { onApply(draft) }
 
-  Dialog(
-    onDismissRequest = onDismiss,
-    properties = DialogProperties(usePlatformDefaultWidth = false),
+  androidx.compose.material3.ModalBottomSheet(
+    onDismissRequest = close,
+    sheetState = sheetState,
+    containerColor = MaterialTheme.colorScheme.surface,
+    shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
   ) {
-    Surface(
-      color = MaterialTheme.colorScheme.surface,
-      shape = RoundedCornerShape(6.dp),
-      modifier = Modifier.fillMaxWidth(0.94f).heightIn(max = 640.dp),
+    Column(
+      modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-      Column(modifier = Modifier.padding(top = 20.dp, bottom = 8.dp)) {
-        Column(
-          modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("View Options", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+        androidx.compose.material3.IconButton(onClick = close) {
+          Icon(Icons.Default.Close, contentDescription = "Close")
+        }
+      }
+
+      CapsLabel("VIEW MODE")
+      TwoUp(
+        "Folders", Icons.Outlined.FolderOpen, draft.viewMode != ListViewMode.FILES,
+        "Files", Icons.Outlined.VideoFile, draft.viewMode == ListViewMode.FILES,
+        onLeft = { draft = draft.copy(viewMode = ListViewMode.ALL_FOLDERS) },
+        onRight = { draft = draft.copy(viewMode = ListViewMode.FILES) },
+      )
+
+      CapsLabel("LAYOUT")
+      TwoUp(
+        "List", Icons.AutoMirrored.Filled.ViewList, !draft.isGrid,
+        "Grid", Icons.Outlined.GridView, draft.isGrid,
+        onLeft = { draft = draft.copy(isGrid = false) },
+        onRight = { draft = draft.copy(isGrid = true) },
+      )
+
+      val (lowLabel, highLabel) = draft.sort.directionLabels()
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        CapsLabel("SORT BY", Modifier.weight(1f))
+        Surface(
+          color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { draft = draft.copy(ascending = !draft.ascending) },
         ) {
-          // View Mode | Layout
-          Row(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.weight(3f)) {
-              Text("View Mode", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-              Row(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                ModeCell("All folders", Icons.Outlined.FolderCopy, draft.viewMode == ListViewMode.ALL_FOLDERS, Modifier.weight(1f)) {
-                  draft = draft.copy(viewMode = ListViewMode.ALL_FOLDERS)
-                }
-                ModeCell("Files", Icons.Outlined.Description, draft.viewMode == ListViewMode.FILES, Modifier.weight(1f)) {
-                  draft = draft.copy(viewMode = ListViewMode.FILES)
-                }
-                ModeCell("Folders", Icons.Outlined.FolderOpen, draft.viewMode == ListViewMode.FOLDERS, Modifier.weight(1f)) {
-                  draft = draft.copy(viewMode = ListViewMode.FOLDERS)
-                }
-              }
-            }
-            Column(modifier = Modifier.weight(2f)) {
-              Text("Layout", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
-              Row(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                ModeCell("List", Icons.Outlined.ViewAgenda, !draft.isGrid, Modifier.weight(1f)) {
-                  draft = draft.copy(isGrid = false)
-                }
-                ModeCell("Grid", Icons.Outlined.GridView, draft.isGrid, Modifier.weight(1f)) {
-                  draft = draft.copy(isGrid = true)
-                }
-              }
-            }
-          }
-
-          Divider()
-          Text("Sort", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-          SortOrderInDialog.chunked(5).forEach { rowItems ->
-            Row(modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) {
-              rowItems.forEach { option ->
-                ModeCell(
-                  label = option.label,
-                  icon = option.icon(),
-                  selected = draft.sort == option,
-                  modifier = Modifier.weight(1f),
-                  compact = true,
-                ) {
-                  draft = draft.copy(sort = option, ascending = option.defaultAscending())
-                }
-              }
-            }
-          }
-
-          val (lowLabel, highLabel) = draft.sort.directionLabels()
           Row(
-            modifier =
-              Modifier.fillMaxWidth()
-                .padding(top = 18.dp, start = 12.dp, end = 12.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(6.dp)),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            DirectionCell(lowLabel, Icons.Default.ArrowUpward, draft.ascending, Modifier.weight(1f)) {
-              draft = draft.copy(ascending = true)
-            }
-            DirectionCell(highLabel, Icons.Default.ArrowDownward, !draft.ascending, Modifier.weight(1f)) {
-              draft = draft.copy(ascending = false)
-            }
-          }
-
-          Divider()
-          SectionHeader("Fields", fieldsOpen) { fieldsOpen = !fieldsOpen }
-          if (fieldsOpen) {
-            SwitchRow("Size", draft.fieldSize) { draft = draft.copy(fieldSize = it) }
-            SwitchRow("Resolution", draft.fieldResolution) { draft = draft.copy(fieldResolution = it) }
-            SwitchRow("NEW tag", draft.fieldNewTag) { draft = draft.copy(fieldNewTag = it) }
-          }
-
-          Divider()
-          SectionHeader("Advanced", advancedOpen) { advancedOpen = !advancedOpen }
-          if (advancedOpen) {
-            SwitchRow("Display length over thumbnail", draft.showLength) { draft = draft.copy(showLength = it) }
-            SwitchRow("Show hidden files and folders", draft.showHidden) { draft = draft.copy(showHidden = it) }
-            SwitchRow("Recognize .nomedia", draft.recognizeNoMedia) { draft = draft.copy(recognizeNoMedia = it) }
+            Icon(
+              if (draft.ascending) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+              null,
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(18.dp),
+            )
+            Text(
+              if (draft.ascending) lowLabel else highLabel,
+              color = MaterialTheme.colorScheme.primary,
+              style = MaterialTheme.typography.titleSmall,
+            )
           }
         }
-
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp),
-          horizontalArrangement = Arrangement.End,
-        ) {
-          TextButton(onClick = onDismiss) {
-            Text("Cancel", color = muted, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-          }
-          TextButton(onClick = { onApply(draft) }) {
-            Text("Done", color = accent, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+      }
+      SortGrid.chunked(2).forEach { pair ->
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+          pair.forEach { option ->
+            PillChoice(
+              label = option.label,
+              selected = draft.sort == option,
+              modifier = Modifier.weight(1f),
+            ) {
+              draft = draft.copy(sort = option, ascending = option.defaultAscending())
+            }
           }
         }
+      }
+
+      Divider()
+      SectionHeader("Fields", fieldsOpen) { fieldsOpen = !fieldsOpen }
+      if (fieldsOpen) {
+        CheckGrid(
+          listOf(
+            Triple("Length", draft.showLength) { v: Boolean -> draft = draft.copy(showLength = v) },
+            Triple("Resolution", draft.fieldResolution) { v: Boolean -> draft = draft.copy(fieldResolution = v) },
+            Triple("Size", draft.fieldSize) { v: Boolean -> draft = draft.copy(fieldSize = v) },
+            Triple("Date", draft.fieldDate) { v: Boolean -> draft = draft.copy(fieldDate = v) },
+            Triple("Format badge", draft.fieldFormat) { v: Boolean -> draft = draft.copy(fieldFormat = v) },
+            Triple("Thumbnails", draft.fieldThumbnails) { v: Boolean -> draft = draft.copy(fieldThumbnails = v) },
+            Triple("NEW tag", draft.fieldNewTag) { v: Boolean -> draft = draft.copy(fieldNewTag = v) },
+          )
+        )
+      }
+
+      Divider()
+      SectionHeader("Advanced", advancedOpen) { advancedOpen = !advancedOpen }
+      if (advancedOpen) {
+        CheckRow("Show hidden folders (.nomedia / dot-prefixed)", draft.showHidden) { draft = draft.copy(showHidden = it) }
+        CheckRow("Recognize .nomedia", draft.recognizeNoMedia) { draft = draft.copy(recognizeNoMedia = it) }
       }
     }
   }
 }
 
+private val SortGrid =
+  listOf(
+    LibrarySort.NAME, LibrarySort.RECENT,
+    LibrarySort.PLAYED_TIME, LibrarySort.STATUS,
+    LibrarySort.DURATION, LibrarySort.SIZE,
+    LibrarySort.RESOLUTION, LibrarySort.PATH,
+    LibrarySort.FRAME_RATE, LibrarySort.TYPE,
+  )
+
 @Composable
-private fun Divider() {
-  Box(
-    modifier =
-      Modifier.fillMaxWidth()
-        .padding(vertical = 14.dp)
-        .height(1.dp)
-        .background(MaterialTheme.colorScheme.outlineVariant),
+private fun CapsLabel(text: String, modifier: Modifier = Modifier) {
+  Text(
+    text,
+    modifier = modifier,
+    style = MaterialTheme.typography.labelLarge,
+    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+    letterSpacing = 1.5.sp,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
   )
 }
 
 @Composable
-private fun ModeCell(
-  label: String,
-  icon: ImageVector,
-  selected: Boolean,
-  modifier: Modifier = Modifier,
-  compact: Boolean = false,
-  onClick: () -> Unit,
-) {
-  val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-  Column(
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(6.dp),
-    modifier = modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 4.dp),
+private fun PillChoice(label: String, selected: Boolean, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
+  val accent = MaterialTheme.colorScheme.primary
+  val shape = RoundedCornerShape(22.dp)
+  Row(
+    modifier =
+      modifier
+        .clip(shape)
+        .background(if (selected) accent.copy(alpha = 0.14f) else Color.Transparent)
+        .border(if (selected) 1.5.dp else 1.dp, if (selected) accent else MaterialTheme.colorScheme.outlineVariant, shape)
+        .clickable(onClick = onClick)
+        .padding(horizontal = 16.dp, vertical = 14.dp),
+    horizontalArrangement = Arrangement.Center,
+    verticalAlignment = Alignment.CenterVertically,
   ) {
-    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(if (compact) 32.dp else 34.dp))
+    if (icon != null) {
+      Icon(icon, null, tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+      Spacer(Modifier.width(10.dp))
+    }
     Text(
-      text = label,
-      color = tint,
-      fontSize = if (compact) 12.sp else 13.sp,
-      textAlign = TextAlign.Center,
+      label,
+      style = MaterialTheme.typography.titleMedium,
+      color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
       maxLines = 1,
     )
   }
 }
 
 @Composable
-private fun DirectionCell(
-  label: String,
-  icon: ImageVector,
-  selected: Boolean,
-  modifier: Modifier = Modifier,
-  onClick: () -> Unit,
+private fun TwoUp(
+  leftLabel: String, leftIcon: ImageVector, leftSelected: Boolean,
+  rightLabel: String, rightIcon: ImageVector, rightSelected: Boolean,
+  onLeft: () -> Unit, onRight: () -> Unit,
 ) {
-  val accent = MaterialTheme.colorScheme.primary
-  Row(
-    modifier =
-      modifier
-        .background(if (selected) accent.copy(alpha = 0.12f) else Color.Transparent)
-        .then(if (selected) Modifier.border(1.5.dp, accent, RoundedCornerShape(6.dp)) else Modifier)
-        .clickable(onClick = onClick)
-        .padding(vertical = 12.dp),
-    horizontalArrangement = Arrangement.Center,
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Icon(icon, null, tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-    Text(
-      text = "  $label",
-      color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-      fontWeight = FontWeight.Medium,
-    )
+  Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+    PillChoice(leftLabel, leftSelected, Modifier.weight(1f), leftIcon, onLeft)
+    PillChoice(rightLabel, rightSelected, Modifier.weight(1f), rightIcon, onRight)
   }
+}
+
+@Composable
+private fun CheckGrid(items: List<Triple<String, Boolean, (Boolean) -> Unit>>) {
+  items.chunked(2).forEach { pair ->
+    Row(modifier = Modifier.fillMaxWidth()) {
+      pair.forEach { (label, checked, onChange) ->
+        Box(modifier = Modifier.weight(1f)) { CheckRow(label, checked, onChange) }
+      }
+      if (pair.size == 1) Spacer(Modifier.weight(1f))
+    }
+  }
+}
+
+@Composable
+private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+  Row(
+    modifier = Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    androidx.compose.material3.Checkbox(checked = checked, onCheckedChange = null)
+    Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+  }
+}
+
+@Composable
+private fun Divider() {
+  androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable
@@ -297,18 +322,7 @@ private fun SectionHeader(title: String, open: Boolean, onToggle: () -> Unit) {
     modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+    Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
     Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
-  }
-}
-
-@Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-  Row(
-    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-    Switch(checked = checked, onCheckedChange = onChange)
   }
 }
