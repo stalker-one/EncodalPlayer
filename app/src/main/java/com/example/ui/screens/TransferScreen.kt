@@ -110,13 +110,16 @@ fun TransferScreen(
   viewModel: TransferViewModel,
   onBack: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
+  /** When set, file picking opens the in-app Select Files screen instead of the system picker. */
+  onOpenPicker: (() -> Unit)? = null,
 ) {
   val context = androidx.compose.ui.platform.LocalContext.current
   val state by viewModel.uiState.collectAsStateWithLifecycle()
-  val picker =
+  val systemPicker =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
       viewModel.onFilesPicked(uris)
     }
+  val openFilePicker: () -> Unit = { onOpenPicker?.invoke() ?: systemPicker.launch(arrayOf("*/*")) }
 
   // Keep the screen awake while a transfer is running so Wi-Fi stays at full speed.
   val view = LocalView.current
@@ -130,7 +133,7 @@ fun TransferScreen(
   LaunchedEffect(state.pendingPick) {
     if (state.pendingPick) {
       viewModel.consumePendingPick()
-      picker.launch(arrayOf("*/*"))
+      openFilePicker()
     }
   }
 
@@ -142,7 +145,7 @@ fun TransferScreen(
       .startScan()
       .addOnSuccessListener { barcode ->
         val ok = viewModel.onQrScanned(barcode.rawValue.orEmpty())
-        if (ok && viewModel.uiState.value.selectedFiles.isEmpty()) picker.launch(arrayOf("*/*"))
+        if (ok && viewModel.uiState.value.selectedFiles.isEmpty()) openFilePicker()
       }
       .addOnFailureListener {
         viewModel.reportMessage("QR scanner unavailable (${it.message ?: "needs Google Play services"}). Enter the address instead.")
@@ -211,7 +214,7 @@ fun TransferScreen(
           onScanQr = startScan,
           onBluetooth = { shareViaBluetooth(context, viewModel.selectedUris()) },
         ) {
-          picker.launch(arrayOf("*/*"))
+          openFilePicker()
         }
       TransferMode.RECEIVE -> receiveSection(state, viewModel)
       TransferMode.HISTORY -> historySection(state, viewModel)

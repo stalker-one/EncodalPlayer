@@ -12,6 +12,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object TransferRoute
 
+@Serializable data object TransferPickRoute
+
 @Serializable data object MusicRoute
 
 @Serializable data object PrivateRoute

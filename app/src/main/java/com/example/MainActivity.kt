@@ -136,6 +136,7 @@ import com.example.ui.navigation.LibraryRoute
 import com.example.ui.navigation.PlayerRoute
 import com.example.ui.navigation.PlaylistsRoute
 import com.example.ui.navigation.StreamsRoute
+import com.example.ui.navigation.TransferPickRoute
 import com.example.ui.navigation.TransferRoute
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.PlayerScreen
@@ -214,7 +215,12 @@ class MainActivity : ComponentActivity() {
           ThemeMode.DARK -> true
         }
       val accent = themeSettings.accentColor.takeIf { it != 0L }?.let { Color(it.toInt()) }
-      EncodalPlayerTheme(darkTheme = dark, accent = accent) {
+      EncodalPlayerTheme(
+        darkTheme = dark,
+        accent = accent,
+        fontScale = themeSettings.fontScale,
+        fontFamilyKey = themeSettings.fontFamilyKey,
+      ) {
         EncodalAppShell(
           libraryViewModel = libraryViewModel,
           mediaStoreViewModel = mediaStoreViewModel,
@@ -316,6 +322,36 @@ private fun EncodalAppShell(
   var showStartupSplash by rememberSaveable { mutableStateOf(externalUri.isNullOrBlank()) }
   var showAddStreamDialog by remember { mutableStateOf(false) }
   var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+
+  // Check for a newer release once per launch and offer to install it without leaving the app.
+  var updatePromptDismissed by rememberSaveable { mutableStateOf(false) }
+  LaunchedEffect(Unit) { libraryViewModel.checkForUpdates() }
+  val pendingUpdate = updateState as? com.example.util.UpdateCheckResult.UpdateAvailable
+  if (pendingUpdate != null && !updatePromptDismissed) {
+    androidx.compose.material3.AlertDialog(
+      onDismissRequest = { updatePromptDismissed = true },
+      title = { Text("Update available") },
+      text = {
+        Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+          Text("${pendingUpdate.releaseTitle.ifBlank { pendingUpdate.latestTag }}")
+          if (pendingUpdate.releaseNotes.isNotBlank()) {
+            Text(
+              pendingUpdate.releaseNotes,
+              style = MaterialTheme.typography.bodySmall,
+              maxLines = 6,
+              overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+          }
+          com.example.ui.components.UpdateActions(
+            apkUrl = pendingUpdate.apkDownloadUrl,
+            releaseUrl = pendingUpdate.releaseUrl,
+          )
+        }
+      },
+      confirmButton = {},
+      dismissButton = { TextButton(onClick = { updatePromptDismissed = true }) { Text("Later") } },
+    )
+  }
   var mediaForInfo by remember { mutableStateOf<MediaEntryEntity?>(null) }
   var mediaForPlaylist by remember { mutableStateOf<MediaEntryEntity?>(null) }
   var mediaForImageViewer by remember { mutableStateOf<MediaEntryEntity?>(null) }
@@ -371,6 +407,7 @@ private fun EncodalAppShell(
   val navBackStackEntry by navController.currentBackStackEntryAsState()
   val currentDestination = navBackStackEntry?.destination
   val isPlayerScreen = currentDestination?.hasRoute<PlayerRoute>() == true
+  val isPickerScreen = currentDestination?.hasRoute<TransferPickRoute>() == true
 
   val tabs =
     listOf(
@@ -559,7 +596,7 @@ private fun EncodalAppShell(
       snackbarHost = { SnackbarHost(snackbarHostState) },
       containerColor = MaterialTheme.colorScheme.background,
       bottomBar = {
-        if (!isPlayerScreen) {
+        if (!isPlayerScreen && !isPickerScreen) {
           Column {
             if (showMini && miniEntry != null) {
               MiniPlayer(
@@ -866,6 +903,7 @@ private fun EncodalAppShell(
             ThemeScreen(
               settings = libraryState.settings,
               onChoose = { mode, accent -> libraryViewModel.setThemeChoice(mode, accent) },
+              onTextStyle = { scale, family -> libraryViewModel.setTextStyle(scale, family) },
               onBack = { navController.popBackStack() },
             )
           }
@@ -928,6 +966,18 @@ private fun EncodalAppShell(
             TransferScreen(
               viewModel = transferViewModel,
               onBack = null,
+              onOpenPicker = { navController.navigate(TransferPickRoute) },
+            )
+          }
+
+          composable<TransferPickRoute> {
+            com.example.ui.screens.SelectFilesScreen(
+              folders = mediaStoreState.folders,
+              onBack = { navController.popBackStack() },
+              onNext = { uris ->
+                pendingTransferUris = uris
+                navController.popBackStack()
+              },
             )
           }
 
