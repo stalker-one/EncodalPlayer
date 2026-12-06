@@ -136,7 +136,6 @@ class PlayerViewModel(
     object : Player.Listener {
       override fun onIsPlayingChanged(isPlaying: Boolean) {
         _uiState.update { it.copy(isPlaying = isPlaying, stalled = if (isPlaying) false else it.stalled) }
-        if (isPlaying) attachPendingEqualizer()
         if (!isPlaying) persistCurrentProgress()
       }
 
@@ -264,6 +263,8 @@ class PlayerViewModel(
 
   private var pendingEqSession = 0
 
+  fun prepareEqualizer() = attachPendingEqualizer()
+
   private fun attachPendingEqualizer() {
     val sessionId = pendingEqSession
     if (sessionId <= 0) return
@@ -280,8 +281,7 @@ class PlayerViewModel(
     viewModelScope.launch {
       PlayerSessionBridge.audioSessionId.collect { sessionId ->
         pendingEqSession = sessionId
-        // Audio effects are only attached once playback really runs, so they can never block start-up.
-        if (sessionId > 0 && _uiState.value.isPlaying) attachPendingEqualizer()
+        // Audio effects are attached on demand (when the equalizer is opened), never during start-up.
       }
     }
   }
@@ -409,7 +409,8 @@ class PlayerViewModel(
               stalled = true,
               stallInfo =
                 "state=$state playWhenReady=${mc.playWhenReady} suppression=${mc.playbackSuppressionReason} " +
-                  "loading=${mc.isLoading} buffered=${mc.bufferedPosition} dur=${mc.duration}",
+                  "loading=${mc.isLoading} buffered=${mc.bufferedPosition} dur=${mc.duration} " +
+                  "audioDec=${com.example.player.PlayerSessionBridge.audioDecoderName.value.ifBlank { "none" }}",
             )
           }
           // Fix it automatically once per file; the card stays available for a second try.
@@ -540,6 +541,23 @@ class PlayerViewModel(
       mc.play()
       kotlinx.coroutines.delay(3000)
       if (generation != loadGeneration || mc.isPlaying) return@launch
+      // B0: use the software audio decoder (some vendor AAC decoders hang without any error).
+      com.example.player.AudioDecoderOverride.softwareFirst = true
+      run {
+        val i = mc.currentMediaItemIndex
+        val p = mc.currentPosition
+        mc.stop()
+        mc.prepare()
+        mc.seekTo(i, p)
+        mc.play()
+      }
+      kotlinx.coroutines.delay(3500)
+      if (generation != loadGeneration) return@launch
+      if (mc.isPlaying) {
+        _uiState.update { it.copy(stalled = false) }
+        showToast("Switched to software audio decoder")
+        return@launch
+      }
       // B: video only. If this starts, the audio output on this phone is what blocks playback.
       mc.trackSelectionParameters =
         mc.trackSelectionParameters.buildUpon()
