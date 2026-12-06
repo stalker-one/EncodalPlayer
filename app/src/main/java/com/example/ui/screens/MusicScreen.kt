@@ -100,12 +100,14 @@ fun MusicScreen(
       modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 6.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(
-        "Music",
-        style = MaterialTheme.typography.headlineSmall,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.weight(1f),
-      )
+      Column(modifier = Modifier.weight(1f)) {
+        Text("Music", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(
+          "${audioFiles.size} tracks on this device",
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
       Box {
         IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More") }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {

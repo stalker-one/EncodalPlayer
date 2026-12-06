@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Delete
 import android.os.Environment
 import android.os.StatFs
 import androidx.activity.compose.BackHandler
@@ -163,6 +166,7 @@ fun LibraryScreen(
   onRecognizeNoMediaChange: (Boolean) -> Unit = {},
   onFieldsChange: (Boolean, Boolean, Boolean) -> Unit = { _, _, _ -> },
   onMediaAction: (MediaMenuAction, MediaTarget) -> Unit = { _, _ -> },
+  onBulkAction: (MediaMenuAction, List<MediaTarget>) -> Unit = { _, _ -> },
 ) {
   var sheetTarget by remember { mutableStateOf<SheetTarget?>(null) }
   var showOptions by remember { mutableStateOf(false) }
@@ -197,6 +201,7 @@ fun LibraryScreen(
         onRefreshMediaStore = onRefreshMediaStore,
         onPickVideos = onPickVideos,
         onOpenFolder = onOpenFolder,
+        onBulkAction = onBulkAction,
       )
     } else {
       FoldersRoot(
@@ -781,6 +786,7 @@ private fun FolderContents(
   onRefreshMediaStore: () -> Unit,
   onPickVideos: () -> Unit,
   onOpenFolder: () -> Unit,
+  onBulkAction: (MediaMenuAction, List<MediaTarget>) -> Unit,
 ) {
   val isDevice = mediaStoreState.selectedFolder != null
   val sort = uiState.sortOrder
@@ -809,15 +815,54 @@ private fun FolderContents(
   val subtitle =
     listOf("$count $noun", formatFileSize(totalBytes)).filter { it.isNotEmpty() }.joinToString(" • ")
 
+  // Multi-select: long-press any item to start; keys are stable per item.
+  var selectedKeys by remember(title, isDevice) { mutableStateOf(setOf<String>()) }
+  val selecting = selectedKeys.isNotEmpty()
+  fun devKey(f: DeviceMediaFile) = "d${f.type.name}_${f.id}"
+  fun libKey(e: MediaEntryEntity) = "l${e.id}"
+  fun toggleKey(k: String) {
+    selectedKeys = if (k in selectedKeys) selectedKeys - k else selectedKeys + k
+  }
+  val allKeys = if (isDevice) deviceFiles.map { devKey(it) } else libraryItems.map { libKey(it) }
+  val selectedTargets: List<MediaTarget> =
+    if (isDevice) deviceFiles.filter { devKey(it) in selectedKeys }.map { mediaTargetOf(it) }
+    else libraryItems.filter { libKey(it) in selectedKeys }.map { mediaTargetOf(it) }
+  androidx.activity.compose.BackHandler(enabled = selecting) { selectedKeys = emptySet() }
+
   Column(modifier = Modifier.fillMaxSize()) {
-    FolderTopBar(
-      title = title,
-      subtitle = subtitle,
-      onBack = onBack,
-      onOpenOptions = onOpenOptions,
-    )
+    if (selecting) {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        IconButton(onClick = { selectedKeys = emptySet() }) {
+          Icon(Icons.Default.Close, contentDescription = "Cancel selection")
+        }
+        Text(
+          text = "${selectedKeys.size} selected",
+          style = MaterialTheme.typography.titleLarge,
+          fontWeight = FontWeight.Bold,
+          modifier = Modifier.weight(1f),
+        )
+        TextButton(
+          onClick = {
+            selectedKeys = if (selectedKeys.size == allKeys.size) emptySet() else allKeys.toSet()
+          }
+        ) {
+          Text(if (selectedKeys.size == allKeys.size) "Deselect all" else "Select all")
+        }
+      }
+    } else {
+      FolderTopBar(
+        title = title,
+        subtitle = subtitle,
+        onBack = onBack,
+        onOpenOptions = onOpenOptions,
+      )
+    }
 
     val bottomPadding = 24.dp
+    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
     when {
       count == 0 -> {
         LazyColumn(
@@ -856,16 +901,24 @@ private fun FolderContents(
               val entry = remember(file) { file.toMediaEntryEntity() }
               MediaGridCard(
                 entry = entry,
-                onPlay = { onPlayDeviceMediaFile(file) },
+                onPlay = { if (selecting) toggleKey(devKey(file)) else onPlayDeviceMediaFile(file) },
                 onToggleFavorite = { onMore(SheetTarget.Device(file)) },
+                onMore = { onMore(SheetTarget.Device(file)) },
+                selectionMode = selecting,
+                selected = devKey(file) in selectedKeys,
+                onLongPress = { toggleKey(devKey(file)) },
               )
             }
           } else {
             items(libraryItems, key = { "grid_lib_${it.id}" }, contentType = { "media_grid" }) { entry ->
               MediaGridCard(
                 entry = entry,
-                onPlay = { onPlayMedia(entry) },
+                onPlay = { if (selecting) toggleKey(libKey(entry)) else onPlayMedia(entry) },
                 onToggleFavorite = { onToggleFavorite(entry) },
+                onMore = { onMore(SheetTarget.Library(entry)) },
+                selectionMode = selecting,
+                selected = libKey(entry) in selectedKeys,
+                onLongPress = { toggleKey(libKey(entry)) },
               )
             }
           }
@@ -882,8 +935,11 @@ private fun FolderContents(
               val entry = remember(file) { file.toMediaEntryEntity() }
               VideoListRow(
                 entry = entry,
-                onPlay = { onPlayDeviceMediaFile(file) },
+                onPlay = { if (selecting) toggleKey(devKey(file)) else onPlayDeviceMediaFile(file) },
                 onMore = { onMore(SheetTarget.Device(file)) },
+                selectionMode = selecting,
+                selected = devKey(file) in selectedKeys,
+                onLongPress = { toggleKey(devKey(file)) },
                 showSize = settings.fieldShowSize,
                 showThumbnail = settings.fieldShowThumbnails,
                 showDate = settings.fieldShowDate,
@@ -897,8 +953,11 @@ private fun FolderContents(
             items(libraryItems, key = { "row_lib_${it.id}" }, contentType = { "media_row" }) { entry ->
               VideoListRow(
                 entry = entry,
-                onPlay = { onPlayMedia(entry) },
+                onPlay = { if (selecting) toggleKey(libKey(entry)) else onPlayMedia(entry) },
                 onMore = { onMore(SheetTarget.Library(entry)) },
+                selectionMode = selecting,
+                selected = libKey(entry) in selectedKeys,
+                onLongPress = { toggleKey(libKey(entry)) },
                 showSize = settings.fieldShowSize,
                 showThumbnail = settings.fieldShowThumbnails,
                 showDate = settings.fieldShowDate,
@@ -912,6 +971,45 @@ private fun FolderContents(
         }
       }
     }
+    }
+    if (selecting) {
+      Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 3.dp) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+          horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+          BulkButton(Icons.Default.Share, "Share") {
+            onBulkAction(MediaMenuAction.SHARE, selectedTargets)
+            selectedKeys = emptySet()
+          }
+          BulkButton(Icons.AutoMirrored.Filled.Send, "Send") {
+            onBulkAction(MediaMenuAction.SEND_TRANSFER, selectedTargets)
+            selectedKeys = emptySet()
+          }
+          if (!isDevice) {
+            BulkButton(Icons.Default.Favorite, "Favorite") {
+              libraryItems.filter { libKey(it) in selectedKeys && !it.isFavorite }.forEach(onToggleFavorite)
+              selectedKeys = emptySet()
+            }
+          }
+          BulkButton(Icons.Default.Delete, "Delete") {
+            onBulkAction(MediaMenuAction.DELETE, selectedTargets)
+            selectedKeys = emptySet()
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun BulkButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 6.dp),
+  ) {
+    Icon(icon, contentDescription = label)
+    Text(label, style = MaterialTheme.typography.labelSmall)
   }
 }
 

@@ -212,14 +212,19 @@ private fun SwatchTile(swatch: Swatch, selected: Boolean, modifier: Modifier = M
         .then(if (selected) Modifier.border(BorderStroke(3.dp, MaterialTheme.colorScheme.onSurface), shape) else Modifier),
     contentAlignment = Alignment.Center,
   ) {
-    if (swatch.mode == ThemeMode.DARK) {
-      Column(modifier = Modifier.fillMaxSize()) {
-        Box(modifier = Modifier.weight(1f).fillMaxWidth().background(color))
-        Box(modifier = Modifier.weight(1f).fillMaxWidth().background(Color(0xFF2C2F3B)))
-      }
-    } else {
-      Box(modifier = Modifier.fillMaxSize().background(color))
-    }
+    val base = if (swatch.mode == ThemeMode.DARK) Color(0xFF2C2F3B) else Color(0xFFF1F3F8)
+    Box(
+      modifier =
+        Modifier.fillMaxSize()
+          .background(
+            androidx.compose.ui.graphics.Brush.linearGradient(
+              0.0f to color,
+              0.5f to color,
+              0.5f to base,
+              1.0f to base,
+            )
+          )
+    )
     if (selected) {
       Box(
         modifier = Modifier.size(24.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.9f)),

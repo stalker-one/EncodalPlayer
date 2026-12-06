@@ -49,6 +49,19 @@ object MediaFileOps {
     )
   }
 
+  fun shareMany(context: Context, uris: List<String>) {
+    if (uris.isEmpty()) return
+    val send =
+      Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+        type = "*/*"
+        putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris.map { Uri.parse(it) }))
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+    context.startActivity(
+      Intent.createChooser(send, "Share ${uris.size} items").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+  }
+
   fun rename(context: Context, uri: String, newBaseName: String, consentGranted: Boolean = false): Result {
     val target = Uri.parse(uri)
     val resolver = context.contentResolver
