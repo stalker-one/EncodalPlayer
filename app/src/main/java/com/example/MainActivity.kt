@@ -219,6 +219,7 @@ class MainActivity : ComponentActivity() {
         darkTheme = dark,
         accent = accent,
         fontScale = themeSettings.fontScale,
+        uiScale = themeSettings.uiScale,
         fontFamilyKey = themeSettings.fontFamilyKey,
       ) {
         EncodalAppShell(
@@ -912,6 +913,7 @@ private fun EncodalAppShell(
               settings = libraryState.settings,
               onChoose = { mode, accent -> libraryViewModel.setThemeChoice(mode, accent) },
               onTextStyle = { scale, family -> libraryViewModel.setTextStyle(scale, family) },
+              onUiScale = { libraryViewModel.setUiScale(it) },
               onBack = { navController.popBackStack() },
             )
           }

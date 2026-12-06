@@ -83,6 +83,7 @@ fun ThemeScreen(
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
   onTextStyle: (Float, String) -> Unit = { _, _ -> },
+  onUiScale: (Float) -> Unit = {},
 ) {
   val usingMode = settings.themeMode
   val usingAccent = settings.accentColor
@@ -128,6 +129,31 @@ fun ThemeScreen(
         onValueChangeFinished = { onTextStyle(sliderPx.toInt() / 14f, settings.fontFamilyKey) },
         valueRange = 10f..24f,
         steps = 13,
+      )
+
+      SectionTitle("Interface Size (lists & buttons)")
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+        listOf("Tiny" to 0.75f, "Compact" to 0.85f, "Snug" to 0.92f, "Normal" to 1.0f, "Large" to 1.1f).forEach { (label, value) ->
+          androidx.compose.material3.FilterChip(
+            selected = kotlin.math.abs(settings.uiScale - value) < 0.02f,
+            onClick = { onUiScale(value) },
+            label = { Text(label) },
+          )
+        }
+      }
+      var uiSlider by androidx.compose.runtime.remember(settings.uiScale) {
+        androidx.compose.runtime.mutableFloatStateOf(settings.uiScale.coerceIn(0.7f, 1.15f))
+      }
+      Text(
+        "Custom: ${(uiSlider * 100).toInt()}%",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+      )
+      androidx.compose.material3.Slider(
+        value = uiSlider,
+        onValueChange = { uiSlider = it },
+        onValueChangeFinished = { onUiScale(uiSlider) },
+        valueRange = 0.7f..1.15f,
       )
 
       SectionTitle("Font Style")
