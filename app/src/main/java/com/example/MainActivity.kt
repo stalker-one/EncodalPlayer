@@ -622,6 +622,15 @@ private fun EncodalAppShell(
       containerColor = MaterialTheme.colorScheme.background,
       bottomBar = {
         if (!isPlayerScreen && !isPickerScreen) {
+          // The bottom bar keeps the default font, size and interface scale whatever App Theme says.
+          androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides com.example.ui.theme.LocalBaseDensity.current
+          ) {
+          MaterialTheme(
+            colorScheme = MaterialTheme.colorScheme,
+            typography = com.example.ui.theme.EncodalTypography,
+            shapes = MaterialTheme.shapes,
+          ) {
           Column {
             if (showMini && miniEntry != null) {
               MiniPlayer(
@@ -653,6 +662,8 @@ private fun EncodalAppShell(
                 }
               }
             }
+          }
+          }
           }
         }
       },
