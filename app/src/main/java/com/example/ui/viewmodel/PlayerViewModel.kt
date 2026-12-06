@@ -136,6 +136,7 @@ class PlayerViewModel(
     object : Player.Listener {
       override fun onIsPlayingChanged(isPlaying: Boolean) {
         _uiState.update { it.copy(isPlaying = isPlaying, stalled = if (isPlaying) false else it.stalled) }
+        if (isPlaying) attachPendingEqualizer()
         if (!isPlaying) persistCurrentProgress()
       }
 
@@ -261,6 +262,15 @@ class PlayerViewModel(
     }
   }
 
+  private var pendingEqSession = 0
+
+  private fun attachPendingEqualizer() {
+    val sessionId = pendingEqSession
+    if (sessionId <= 0) return
+    val eqState = equalizerManager.attachToAudioSession(sessionId)
+    _uiState.update { it.copy(equalizerState = eqState) }
+  }
+
   private fun observeDecoderAndAudioSession() {
     viewModelScope.launch {
       PlayerSessionBridge.videoDecoderName.collect { badge ->
@@ -269,10 +279,9 @@ class PlayerViewModel(
     }
     viewModelScope.launch {
       PlayerSessionBridge.audioSessionId.collect { sessionId ->
-        if (sessionId > 0) {
-          val eqState = equalizerManager.attachToAudioSession(sessionId)
-          _uiState.update { it.copy(equalizerState = eqState) }
-        }
+        pendingEqSession = sessionId
+        // Audio effects are only attached once playback really runs, so they can never block start-up.
+        if (sessionId > 0 && _uiState.value.isPlaying) attachPendingEqualizer()
       }
     }
   }
@@ -398,12 +407,14 @@ class PlayerViewModel(
           _uiState.update {
             it.copy(
               stalled = true,
-              stallInfo = "state=$state playWhenReady=${mc.playWhenReady} suppression=${mc.playbackSuppressionReason}",
+              stallInfo =
+                "state=$state playWhenReady=${mc.playWhenReady} suppression=${mc.playbackSuppressionReason} " +
+                  "loading=${mc.isLoading} buffered=${mc.bufferedPosition} dur=${mc.duration}",
             )
           }
           // Fix it automatically once per file; the card stays available for a second try.
           val id = mc.currentMediaItem?.mediaId.orEmpty()
-          if (autoRepaired.add(id)) repairAndPlay()
+          if (autoRepaired.add(id)) runRecoveryLadder(generation)
         }
       }
 
@@ -519,6 +530,37 @@ class PlayerViewModel(
   }
 
   private val autoRepaired = mutableSetOf<String>()
+
+  /** Cheap fixes first (effects, audio output), the slow file repair last. */
+  private fun runRecoveryLadder(generation: Int) {
+    viewModelScope.launch {
+      val mc = controller ?: return@launch
+      // A: make sure no audio effect and no focus problem is in the way.
+      equalizerManager.release()
+      mc.play()
+      kotlinx.coroutines.delay(3000)
+      if (generation != loadGeneration || mc.isPlaying) return@launch
+      // B: video only. If this starts, the audio output on this phone is what blocks playback.
+      mc.trackSelectionParameters =
+        mc.trackSelectionParameters.buildUpon()
+          .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, true)
+          .build()
+      mc.play()
+      kotlinx.coroutines.delay(3000)
+      if (generation != loadGeneration) return@launch
+      if (mc.isPlaying) {
+        _uiState.update { it.copy(stalled = false) }
+        showToast("Audio output is blocked on this phone. Playing video without sound")
+        return@launch
+      }
+      mc.trackSelectionParameters =
+        mc.trackSelectionParameters.buildUpon()
+          .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, false)
+          .build()
+      // C: rebuild the file.
+      repairAndPlay()
+    }
+  }
   private val timeoutRetries = mutableSetOf<String>()
 
   /** First timeout: simply prepare again (a slow codec start often succeeds the second time). */
