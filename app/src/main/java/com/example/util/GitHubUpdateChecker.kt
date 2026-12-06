@@ -10,8 +10,12 @@ import org.json.JSONObject
 sealed interface UpdateCheckResult {
   data object Idle : UpdateCheckResult
   data object Checking : UpdateCheckResult
-  data class UpToDate(val currentVersion: String, val latestTag: String, val releaseUrl: String) :
-    UpdateCheckResult
+  data class UpToDate(
+    val currentVersion: String,
+    val latestTag: String,
+    val releaseUrl: String,
+    val releaseNotes: String = "",
+  ) : UpdateCheckResult
 
   data class UpdateAvailable(
     val currentVersion: String,
@@ -49,14 +53,14 @@ object GitHubUpdateChecker {
         val status = connection.responseCode
         if (status == 404) {
           return@withContext UpdateCheckResult.Error(
-            "No published releases found yet on github.com/$cleanSlug"
+            "No update information is available yet."
           )
         }
         if (status == 403 || status == 429) {
           return@withContext fallbackCheck(cleanSlug)
         }
         if (status !in 200..299) {
-          return@withContext UpdateCheckResult.Error("GitHub API returned HTTP $status")
+          return@withContext UpdateCheckResult.Error("Could not check for updates (HTTP $status).")
         }
 
         val body = connection.inputStream.bufferedReader().use { it.readText() }
@@ -84,7 +88,7 @@ object GitHubUpdateChecker {
 
         buildResult(tagName, releaseName, releaseNotes, htmlUrl, apkUrl, apkSize)
       } catch (e: Exception) {
-        UpdateCheckResult.Error(e.localizedMessage ?: "Failed to reach GitHub Releases")
+        UpdateCheckResult.Error(e.localizedMessage ?: "Could not check for updates. Check your connection.")
       } finally {
         connection?.disconnect()
       }
@@ -127,6 +131,7 @@ object GitHubUpdateChecker {
           currentVersion = currentVer,
           latestTag = tagName.ifBlank { currentVer },
           releaseUrl = htmlUrl,
+          releaseNotes = releaseNotes,
         )
       }
   }
@@ -159,7 +164,7 @@ object GitHubUpdateChecker {
         apk?.let { headSize(it) } ?: 0L,
       )
     } catch (e: Exception) {
-      UpdateCheckResult.Error(e.localizedMessage ?: "Failed to reach GitHub Releases")
+      UpdateCheckResult.Error(e.localizedMessage ?: "Could not check for updates. Check your connection.")
     } finally {
       c?.disconnect()
     }

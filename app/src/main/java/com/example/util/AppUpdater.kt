@@ -33,6 +33,15 @@ object AppUpdater {
   private val _state = MutableStateFlow<UpdateDownload>(UpdateDownload.Idle)
   val state: StateFlow<UpdateDownload> = _state.asStateFlow()
 
+  @Volatile private var autoLaunchedPath: String? = null
+
+  /** Opens the system installer once per downloaded file, so "Update" is a single tap. */
+  fun autoInstall(context: Context, file: File) {
+    if (autoLaunchedPath == file.path + file.length()) return
+    autoLaunchedPath = file.path + file.length()
+    install(context, file)
+  }
+
   fun reset() {
     job?.cancel()
     _state.value = UpdateDownload.Idle
@@ -40,6 +49,7 @@ object AppUpdater {
 
   fun download(context: Context, apkUrl: String) {
     if (_state.value is UpdateDownload.Downloading) return
+    autoLaunchedPath = null
     val app = context.applicationContext
     job =
       scope.launch {

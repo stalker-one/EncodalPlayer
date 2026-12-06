@@ -94,8 +94,6 @@ class PlaybackService : MediaSessionService() {
         .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
         .setMediaCodecSelector(codecSelector)
         .setEnableDecoderFallback(true)
-        // Async MediaCodec queueing keeps the playback thread free: smoother high-bitrate video.
-        .forceEnableMediaCodecAsynchronousQueueing()
 
     // Faster start and quicker recovery after seeks, with enough buffer for network streams.
     val loadControl =
@@ -153,6 +151,9 @@ class PlaybackService : MediaSessionService() {
         .setLoadControl(loadControl)
         .setAudioAttributes(audioAttributes, true)
         .setHandleAudioBecomingNoisy(true)
+        // Slow codec init / surface changes on some phones used to trip the default 2s timeouts.
+        .setReleaseTimeoutMs(15_000)
+        .setDetachSurfaceTimeoutMs(15_000)
         .build()
         // Snap seeks to the nearest keyframe: scrubbing and double-tap seeks respond instantly.
         .also {
