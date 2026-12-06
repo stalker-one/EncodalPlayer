@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -197,6 +200,9 @@ fun VideoListRow(
   showThumbnail: Boolean = true,
   showDate: Boolean = false,
   showFormat: Boolean = true,
+  selectionMode: Boolean = false,
+  selected: Boolean = false,
+  onLongPress: (() -> Unit)? = null,
 ) {
   val isNew = remember(entry.addedAt) { System.currentTimeMillis() - entry.addedAt < NEW_WINDOW_MS }
   val sizeText = remember(entry.fileSizeBytes) { formatFileSize(entry.fileSizeBytes) }
@@ -209,13 +215,21 @@ fun VideoListRow(
         .fillMaxWidth()
         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
         .clip(RoundedCornerShape(16.dp))
-        .clickable(onClick = onPlay)
+        .combinedClickable(onClick = onPlay, onLongClick = onLongPress)
         .testTag("media_item_card_${entry.id}"),
   ) {
     Row(
       modifier = Modifier.padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 2.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
+      if (selectionMode) {
+        Icon(
+          imageVector = if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+          contentDescription = if (selected) "Selected" else "Not selected",
+          tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(end = 10.dp).size(24.dp),
+        )
+      }
       Box(modifier = Modifier.width(112.dp).aspectRatio(16f / 9f)) {
         if (showThumbnail) {
           MediaThumbnailBox(
@@ -284,12 +298,16 @@ fun VideoListRow(
           }
         }
       }
-      IconButton(onClick = onMore, modifier = Modifier.testTag("more_btn_${entry.id}")) {
-        Icon(
-          imageVector = Icons.Default.MoreVert,
-          contentDescription = "Media options",
-          tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+      if (!selectionMode) {
+        IconButton(onClick = onMore, modifier = Modifier.testTag("more_btn_${entry.id}")) {
+          Icon(
+            imageVector = Icons.Default.MoreVert,
+            contentDescription = "Media options",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      } else {
+        Spacer(modifier = Modifier.width(12.dp))
       }
     }
   }

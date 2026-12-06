@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -359,6 +362,10 @@ fun MediaGridCard(
   onPlay: () -> Unit,
   onToggleFavorite: () -> Unit,
   modifier: Modifier = Modifier,
+  onMore: (() -> Unit)? = null,
+  selectionMode: Boolean = false,
+  selected: Boolean = false,
+  onLongPress: (() -> Unit)? = null,
 ) {
   Card(
     colors =
@@ -373,7 +380,7 @@ fun MediaGridCard(
           shape = RoundedCornerShape(16.dp),
         )
         .clip(RoundedCornerShape(16.dp))
-        .clickable(onClick = onPlay)
+        .combinedClickable(onClick = onPlay, onLongClick = onLongPress)
         .testTag("media_grid_card_${entry.id}"),
   ) {
     Column {
@@ -382,7 +389,29 @@ fun MediaGridCard(
           entry = entry,
           modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
         )
-        if (!entry.isImage) {
+        if (selectionMode) {
+          Box(
+            modifier =
+              Modifier.matchParentSize()
+                .background(
+                  if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.30f) else Color.Transparent
+                )
+          )
+          Icon(
+            imageVector = if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+            contentDescription = if (selected) "Selected" else "Not selected",
+            tint = if (selected) MaterialTheme.colorScheme.primary else Color.White,
+            modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(24.dp),
+          )
+        } else if (entry.isFavorite) {
+          Icon(
+            imageVector = Icons.Default.Favorite,
+            contentDescription = "Favorite",
+            tint = MaterialTheme.colorScheme.error,
+            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(16.dp),
+          )
+        }
+        if (!entry.isImage && !selectionMode) {
           Box(
             modifier =
               Modifier.align(Alignment.Center)
@@ -419,16 +448,24 @@ fun MediaGridCard(
             overflow = TextOverflow.Ellipsis,
           )
         }
-        IconButton(onClick = onToggleFavorite, modifier = Modifier.size(36.dp)) {
-          Icon(
-            imageVector =
-              if (entry.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-            contentDescription = "Favorite",
-            tint =
-              if (entry.isFavorite) MaterialTheme.colorScheme.error
-              else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-          )
+        if (onMore != null && !selectionMode) {
+          IconButton(onClick = onMore, modifier = Modifier.size(36.dp)) {
+            Icon(
+              imageVector = Icons.Default.MoreVert,
+              contentDescription = "Media options",
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.size(20.dp),
+            )
+          }
+        } else if (onMore == null) {
+          IconButton(onClick = onToggleFavorite, modifier = Modifier.size(36.dp)) {
+            Icon(
+              imageVector = if (entry.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+              contentDescription = "Favorite",
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.size(18.dp),
+            )
+          }
         }
       }
     }
