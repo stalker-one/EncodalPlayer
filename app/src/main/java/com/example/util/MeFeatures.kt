@@ -158,6 +158,17 @@ object RecycleBin {
     }
   }
 
+  /** Bulk version of [trash] for multi-select. */
+  fun trashMany(context: Context, uris: List<String>, consentGranted: Boolean): MediaFileOps.Result {
+    val parsed = uris.map { Uri.parse(it) }
+    if (!supported) {
+      return if (consentGranted) MediaFileOps.Result.Done("Deleted")
+      else MediaFileOps.Result.Needs(MediaStore.createDeleteRequest(context.contentResolver, parsed).intentSender)
+    }
+    return if (consentGranted) MediaFileOps.Result.Done("Moved ${parsed.size} items to Recycle Bin")
+    else MediaFileOps.Result.Needs(MediaStore.createTrashRequest(context.contentResolver, parsed, true).intentSender)
+  }
+
   fun restore(context: Context, uris: List<Uri>, consentGranted: Boolean): MediaFileOps.Result =
     if (consentGranted) {
       MediaFileOps.Result.Done("Restored")

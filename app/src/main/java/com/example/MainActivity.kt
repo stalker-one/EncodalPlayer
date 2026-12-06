@@ -464,6 +464,27 @@ private fun EncodalAppShell(
   }
 
   /** Hard delete (used after a file was copied into the Private Folder). */
+  fun doDeleteMany(uris: List<String>, consent: Boolean) {
+    scope.launch {
+      val r = withContext(Dispatchers.IO) { RecycleBin.trashMany(context, uris, consent) }
+      handleResult(r) { doDeleteMany(uris, true) }
+    }
+  }
+
+  val onBulkAction: (MediaMenuAction, List<MediaTarget>) -> Unit = { action, targets ->
+    val local = targets.filter { !it.uri.startsWith("http", ignoreCase = true) }
+    when (action) {
+      MediaMenuAction.SHARE -> MediaFileOps.shareMany(context, local.map { it.uri })
+      MediaMenuAction.DELETE -> doDeleteMany(local.map { it.uri }, false)
+      MediaMenuAction.SEND_TRANSFER -> {
+        pendingTransferUris = local.map { Uri.parse(it.uri) }
+        navigateToTab(TransferRoute)
+      }
+      else -> Unit
+    }
+  }
+
+  /** Hard delete (used after a file was copied into the Private Folder). */
   fun doDeletePermanent(target: MediaTarget, consent: Boolean) {
     scope.launch {
       val r = withContext(Dispatchers.IO) { MediaFileOps.delete(context, target.uri, consent) }
@@ -671,6 +692,7 @@ private fun EncodalAppShell(
               onRecognizeNoMediaChange = { libraryViewModel.setRecognizeNoMedia(it) },
               onFieldsChange = { sz, res, nw -> libraryViewModel.setFieldVisibility(sz, res, nw) },
               onMediaAction = onMediaAction,
+              onBulkAction = onBulkAction,
             )
           }
 

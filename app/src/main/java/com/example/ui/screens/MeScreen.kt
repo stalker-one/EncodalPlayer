@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -179,9 +180,10 @@ fun MeScreen(
 private fun Card(content: @Composable () -> Unit) {
   Surface(
     color = MaterialTheme.colorScheme.surface,
-    shape = RoundedCornerShape(14.dp),
-    shadowElevation = 1.dp,
-    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(22.dp),
+    modifier =
+      Modifier.fillMaxWidth()
+        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp)),
   ) {
     Column { content() }
   }
@@ -197,7 +199,7 @@ private fun ProfileCard(modifier: Modifier = Modifier) {
         }
         .getOrDefault(0L to 0L)
     }
-  Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp), shadowElevation = 1.dp, modifier = modifier.fillMaxWidth()) {
+  Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(22.dp), modifier = modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp))) {
     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(
@@ -207,9 +209,9 @@ private fun ProfileCard(modifier: Modifier = Modifier) {
           Icon(Icons.Default.PlayArrow, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(30.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
-          Text("Encodal Player", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+          Text("Encodal Player Hub", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
           Text(
-            "Video • Music • Transfer",
+            "Your library, tools and settings in one place",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
