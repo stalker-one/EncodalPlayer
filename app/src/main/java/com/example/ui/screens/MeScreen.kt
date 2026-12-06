@@ -182,18 +182,18 @@ fun MeScreen(
         RowDivider()
         ListRow("Settings", Icons.Outlined.Settings, Color(0xFF0EA5E9), "me_settings", onSettings)
         RowDivider()
-        ListRow("Custom Pop-up Play", MeItem.POPUP_PLAY.icon, Color(0xFFF59E0B), "me_popup") { onItem(MeItem.POPUP_PLAY) }
+        ListRow("Custom Pop-up Play", MeItem.POPUP_PLAY.icon, Color(0xFFF59E0B), "me_popup", onClick = { onItem(MeItem.POPUP_PLAY) })
         RowDivider()
         ListRow("Legal & Licenses", Icons.Outlined.Gavel, Color(0xFF10B981), "me_legal", onLegal, trailing = Icons.Outlined.Description)
         RowDivider()
-        ListRow("Download Android APK", Icons.Outlined.Download, Color(0xFF10B981), "me_apk") {
+        ListRow("Download Android APK", Icons.Outlined.Download, Color(0xFF10B981), "me_apk", onClick = {
           runCatching {
             context.startActivity(
               Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/stalker-one/EncodalPlayer/releases"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
           }
-        }
+        })
         RowDivider()
         ListRow("Help & Feedback", Icons.Outlined.Help, Color(0xFFA855F7), "me_help", onHelp)
       }
