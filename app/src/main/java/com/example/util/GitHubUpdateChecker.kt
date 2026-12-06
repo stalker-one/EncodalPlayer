@@ -20,6 +20,7 @@ sealed interface UpdateCheckResult {
     val releaseNotes: String,
     val releaseUrl: String,
     val apkDownloadUrl: String?,
+    val apkSizeBytes: Long = 0L,
   ) : UpdateCheckResult
 
   data class Error(val message: String) : UpdateCheckResult
@@ -67,6 +68,7 @@ object GitHubUpdateChecker {
           json.optString("html_url", "https://github.com/$cleanSlug/releases/latest")
 
         var apkUrl: String? = null
+        var apkSize = 0L
         val assets = json.optJSONArray("assets")
         if (assets != null) {
           for (i in 0 until assets.length()) {
@@ -74,12 +76,13 @@ object GitHubUpdateChecker {
             val downloadUrl = asset.optString("browser_download_url", "")
             if (downloadUrl.endsWith(".apk", ignoreCase = true)) {
               apkUrl = downloadUrl
+              apkSize = asset.optLong("size", 0L)
               break
             }
           }
         }
 
-        buildResult(tagName, releaseName, releaseNotes, htmlUrl, apkUrl)
+        buildResult(tagName, releaseName, releaseNotes, htmlUrl, apkUrl, apkSize)
       } catch (e: Exception) {
         UpdateCheckResult.Error(e.localizedMessage ?: "Failed to reach GitHub Releases")
       } finally {
@@ -93,6 +96,7 @@ object GitHubUpdateChecker {
     releaseNotes: String,
     htmlUrl: String,
     apkUrl: String?,
+    apkSize: Long = 0L,
   ): UpdateCheckResult {
       val remoteBuild = parseBuildNumber(tagName)
       val currentBuild = BuildConfig.VERSION_CODE
@@ -106,6 +110,7 @@ object GitHubUpdateChecker {
           releaseNotes = releaseNotes,
           releaseUrl = htmlUrl,
           apkDownloadUrl = apkUrl,
+          apkSizeBytes = apkSize,
         )
       } else if (remoteBuild == null && tagName.isNotBlank() && tagName != "v${BuildConfig.VERSION_NAME}") {
         UpdateCheckResult.UpdateAvailable(
@@ -115,6 +120,7 @@ object GitHubUpdateChecker {
           releaseNotes = releaseNotes,
           releaseUrl = htmlUrl,
           apkDownloadUrl = apkUrl,
+          apkSizeBytes = apkSize,
         )
       } else {
         UpdateCheckResult.UpToDate(
@@ -150,6 +156,7 @@ object GitHubUpdateChecker {
         "",
         "https://github.com/$slug/releases/tag/$tag",
         apk,
+        apk?.let { headSize(it) } ?: 0L,
       )
     } catch (e: Exception) {
       UpdateCheckResult.Error(e.localizedMessage ?: "Failed to reach GitHub Releases")
@@ -157,6 +164,24 @@ object GitHubUpdateChecker {
       c?.disconnect()
     }
   }
+
+  private fun headSize(url: String): Long =
+    try {
+      val c =
+        (URL(url).openConnection() as HttpURLConnection).apply {
+          requestMethod = "HEAD"
+          instanceFollowRedirects = true
+          connectTimeout = 8_000
+          readTimeout = 8_000
+          setRequestProperty("Accept-Encoding", "identity")
+          setRequestProperty("User-Agent", "EncodalPlayer-Android/${BuildConfig.VERSION_NAME}")
+        }
+      val n = if (c.responseCode in 200..299) c.contentLengthLong else 0L
+      c.disconnect()
+      n.coerceAtLeast(0L)
+    } catch (_: Exception) {
+      0L
+    }
 
   internal fun parseBuildNumber(tagName: String): Int? {
     val match = Regex("(\\d+)$").find(tagName.trim()) ?: return null

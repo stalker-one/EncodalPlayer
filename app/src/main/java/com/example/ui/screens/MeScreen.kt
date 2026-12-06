@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -266,7 +267,7 @@ private fun GridCell(item: MeItem, modifier: Modifier, onClick: () -> Unit) {
     Column(
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(8.dp),
-      modifier = Modifier.padding(horizontal = 4.dp, vertical = 14.dp).height(86.dp),
+      modifier = Modifier.padding(horizontal = 4.dp, vertical = 14.dp).heightIn(min = 86.dp),
     ) {
       Box {
         Box(
@@ -293,7 +294,6 @@ private fun GridCell(item: MeItem, modifier: Modifier, onClick: () -> Unit) {
         style = MaterialTheme.typography.bodyMedium,
         textAlign = TextAlign.Center,
         maxLines = 2,
-        lineHeight = 17.sp,
       )
     }
   }

@@ -134,10 +134,10 @@ fun ViewOptionsDialog(
   ) {
     Column(
       modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("View Options", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+        Text("View Options", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
         androidx.compose.material3.IconButton(onClick = close) {
           Icon(Icons.Default.Close, contentDescription = "Close")
         }
@@ -187,7 +187,7 @@ fun ViewOptionsDialog(
         }
       }
       SortGrid.chunked(2).forEach { pair ->
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
           pair.forEach { option ->
             PillChoice(
               label = option.label,
@@ -240,7 +240,7 @@ private fun CapsLabel(text: String, modifier: Modifier = Modifier) {
   Text(
     text,
     modifier = modifier,
-    style = MaterialTheme.typography.labelLarge,
+    style = MaterialTheme.typography.labelMedium,
     fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
     letterSpacing = 1.5.sp,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -250,7 +250,7 @@ private fun CapsLabel(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun PillChoice(label: String, selected: Boolean, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
   val accent = MaterialTheme.colorScheme.primary
-  val shape = RoundedCornerShape(22.dp)
+  val shape = RoundedCornerShape(16.dp)
   Row(
     modifier =
       modifier
@@ -258,17 +258,17 @@ private fun PillChoice(label: String, selected: Boolean, modifier: Modifier = Mo
         .background(if (selected) accent.copy(alpha = 0.14f) else Color.Transparent)
         .border(if (selected) 1.5.dp else 1.dp, if (selected) accent else MaterialTheme.colorScheme.outlineVariant, shape)
         .clickable(onClick = onClick)
-        .padding(horizontal = 16.dp, vertical = 14.dp),
+        .padding(horizontal = 12.dp, vertical = 9.dp),
     horizontalArrangement = Arrangement.Center,
     verticalAlignment = Alignment.CenterVertically,
   ) {
     if (icon != null) {
-      Icon(icon, null, tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
-      Spacer(Modifier.width(10.dp))
+      Icon(icon, null, tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+      Spacer(Modifier.width(8.dp))
     }
     Text(
       label,
-      style = MaterialTheme.typography.titleMedium,
+      style = MaterialTheme.typography.bodyMedium,
       color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
       maxLines = 1,
     )
@@ -281,7 +281,7 @@ private fun TwoUp(
   rightLabel: String, rightIcon: ImageVector, rightSelected: Boolean,
   onLeft: () -> Unit, onRight: () -> Unit,
 ) {
-  Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+  Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
     PillChoice(leftLabel, leftSelected, Modifier.weight(1f), leftIcon, onLeft)
     PillChoice(rightLabel, rightSelected, Modifier.weight(1f), rightIcon, onRight)
   }
@@ -302,12 +302,12 @@ private fun CheckGrid(items: List<Triple<String, Boolean, (Boolean) -> Unit>>) {
 @Composable
 private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
   Row(
-    modifier = Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 10.dp),
+    modifier = Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     androidx.compose.material3.Checkbox(checked = checked, onCheckedChange = null)
-    Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+    Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
   }
 }
 
@@ -322,7 +322,7 @@ private fun SectionHeader(title: String, open: Boolean, onToggle: () -> Unit) {
     modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
     Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
   }
 }
