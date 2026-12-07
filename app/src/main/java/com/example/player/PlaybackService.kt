@@ -115,6 +115,7 @@ class PlaybackService : MediaSessionService() {
         )
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
+        .let { StartupLoadControl(it) }
 
     val audioAttributes =
       AudioAttributes.Builder()
@@ -183,8 +184,28 @@ class PlaybackService : MediaSessionService() {
           if (isPlaying) startedPlaying = true
         }
 
+        override fun onPlaybackStateChanged(playbackState: Int) {
+          when (playbackState) {
+            Player.STATE_READY -> PlaybackProgress.settled = true
+            Player.STATE_IDLE -> PlaybackProgress.settled = false
+            else -> {}
+          }
+        }
+
+        override fun onPositionDiscontinuity(
+          oldPosition: Player.PositionInfo,
+          newPosition: Player.PositionInfo,
+          reason: Int,
+        ) {
+          if (reason == Player.DISCONTINUITY_REASON_SEEK ||
+              reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
+            PlaybackProgress.settled = false
+          }
+        }
+
         override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
           startedPlaying = false
+          PlaybackProgress.settled = false
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
