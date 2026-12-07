@@ -41,6 +41,17 @@ object AudioDecoderOverride {
 }
 
 object PlayerSessionBridge {
+  /** Switches audio between FFmpeg (default) and the phone's own decoders; call on the main thread. */
+  @Volatile var decoderManager: io.github.anilbeesetti.nextlib.media3ext.ffdecoder.DecoderManager? = null
+
+  /** Selects the other audio decoder family; returns true if a switch happened. */
+  fun toggleAudioDecoder(): Boolean {
+    val dm = decoderManager ?: return false
+    val ff = io.github.anilbeesetti.nextlib.media3ext.ffdecoder.DecoderMode.FFMPEG
+    val auto = io.github.anilbeesetti.nextlib.media3ext.ffdecoder.DecoderMode.AUTO
+    return runCatching { dm.selectAudioDecoder(if (dm.audioMode == ff) auto else ff) }.isSuccess
+  }
+
   private val _audioSessionId = MutableStateFlow(0)
   val audioSessionId: StateFlow<Int> = _audioSessionId.asStateFlow()
 
@@ -97,11 +108,17 @@ class PlaybackService : MediaSessionService() {
         }
       }
 
+    // FFmpeg (nextlib) decodes audio by default: the phone's c2 AAC decoder hangs or outputs silence on
+    // some HE-AAC / LATM downloads that VLC and MX Player (software audio) play fine.
+    val decoderManager =
+      io.github.anilbeesetti.nextlib.media3ext.ffdecoder.DecoderManager(
+        initialAudioMode = io.github.anilbeesetti.nextlib.media3ext.ffdecoder.DecoderMode.FFMPEG
+      )
     val renderersFactory =
-      DefaultRenderersFactory(this)
-        .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
-        .setMediaCodecSelector(codecSelector)
-        .setEnableDecoderFallback(true)
+      io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory(this).also {
+        it.setMediaCodecSelector(codecSelector)
+        it.setDecoderManager(decoderManager)
+      }
 
     // Faster start and quicker recovery after seeks, with enough buffer for network streams.
     val loadControl =
@@ -175,6 +192,9 @@ class PlaybackService : MediaSessionService() {
           it.setSeekParameters(SeekParameters.CLOSEST_SYNC)
           it.skipSilenceEnabled = startupSettings?.skipSilence == true
         }
+
+    runCatching { decoderManager.attach(player) }
+      .onSuccess { PlayerSessionBridge.decoderManager = decoderManager }
 
     // If Android refuses audio focus when playback starts, the player silently stays paused.
     // Play anyway (like VLC) by switching focus handling off for that session.

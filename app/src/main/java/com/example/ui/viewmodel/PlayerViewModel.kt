@@ -403,6 +403,12 @@ class PlayerViewModel(
             mc.currentPosition <= resumePos + 1000L) {
           val id = mc.currentMediaItem?.mediaId.orEmpty()
           if (autoRepaired.add(id)) {
+            // First try the other audio decoder family (FFmpeg <-> phone codec); only then drop audio.
+            if (com.example.player.PlayerSessionBridge.toggleAudioDecoder()) {
+              kotlinx.coroutines.delay(3000)
+              val m = controller
+              if (generation != loadGeneration || m == null || m.isPlaying) return@launch
+            }
             startVideoOnly(generation)
             return@launch
           }
