@@ -58,6 +58,7 @@ data class PlayerUiState(
   val isPlaying: Boolean = false,
   val isBuffering: Boolean = false,
   val stalled: Boolean = false,
+  val audioBlocked: Boolean = false,
   val stallInfo: String = "",
   val repairing: Boolean = false,
   val repairProgress: Float = 0f,
@@ -402,8 +403,7 @@ class PlayerViewModel(
             mc.currentPosition <= resumePos + 1000L) {
           val id = mc.currentMediaItem?.mediaId.orEmpty()
           if (autoRepaired.add(id)) {
-            showToast("Fixing this file for playback…")
-            repairAndPlay()
+            startVideoOnly(generation)
             return@launch
           }
         }
@@ -430,7 +430,7 @@ class PlayerViewModel(
           }
           // Fix it automatically once per file; the card stays available for a second try.
           val id = mc.currentMediaItem?.mediaId.orEmpty()
-          if (autoRepaired.add(id)) runRecoveryLadder(generation)
+          if (autoRepaired.add(id)) startVideoOnly(generation)
         }
       }
 
@@ -535,45 +535,47 @@ class PlayerViewModel(
         _uiState.update { it.copy(errorMessage = "Could not repair this file. [REPAIR_FAILED]") }
         return@launch
       }
-      com.example.util.RepairCache.put(application, uri.toString(), out)
       val c = controller ?: return@launch
+      c.trackSelectionParameters =
+        c.trackSelectionParameters.buildUpon()
+          .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, false)
+          .build()
       c.replaceMediaItem(index, item.buildUpon().setUri(Uri.fromFile(out)).build())
       c.prepare()
       c.seekTo(index, position)
       c.play()
-      showToast("Playing repaired copy")
+      _uiState.update { it.copy(audioBlocked = false) }
+      // If the repaired copy does not start either, go back to the original, picture only.
+      kotlinx.coroutines.delay(6000)
+      val c2 = controller ?: return@launch
+      if (!c2.isPlaying && c2.currentPosition <= position + 1000L && !_uiState.value.repairing) {
+        c2.replaceMediaItem(index, item)
+        c2.trackSelectionParameters =
+          c2.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, true)
+            .build()
+        c2.prepare()
+        c2.seekTo(index, position)
+        c2.play()
+        _uiState.update { it.copy(audioBlocked = true) }
+        showToast("Could not fix the sound for this file")
+      } else {
+        showToast("Playing repaired copy")
+      }
     }
+  }
+
+  init {
+    // Earlier builds cached repaired copies; never reuse them.
+    runCatching { com.example.util.RepairCache.clear(application) }
   }
 
   private val autoRepaired = mutableSetOf<String>()
 
-  /** Cheap fixes first (effects, audio output), the slow file repair last. */
-  private fun runRecoveryLadder(generation: Int) {
+  /** Video must always play: if audio can't start, play the picture without it and offer a fix. */
+  private fun startVideoOnly(generation: Int) {
     viewModelScope.launch {
       val mc = controller ?: return@launch
-      // A: make sure no audio effect and no focus problem is in the way.
-      equalizerManager.release()
-      mc.play()
-      kotlinx.coroutines.delay(3000)
-      if (generation != loadGeneration || mc.isPlaying) return@launch
-      // B0: use the software audio decoder (some vendor AAC decoders hang without any error).
-      com.example.player.AudioDecoderOverride.softwareFirst = true
-      run {
-        val i = mc.currentMediaItemIndex
-        val p = mc.currentPosition
-        mc.stop()
-        mc.prepare()
-        mc.seekTo(i, p)
-        mc.play()
-      }
-      kotlinx.coroutines.delay(3500)
-      if (generation != loadGeneration) return@launch
-      if (mc.isPlaying) {
-        _uiState.update { it.copy(stalled = false) }
-        showToast("Switched to software audio decoder")
-        return@launch
-      }
-      // B: video only. If this starts, the audio output on this phone is what blocks playback.
       mc.trackSelectionParameters =
         mc.trackSelectionParameters.buildUpon()
           .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, true)
@@ -582,18 +584,16 @@ class PlayerViewModel(
       kotlinx.coroutines.delay(3000)
       if (generation != loadGeneration) return@launch
       if (mc.isPlaying) {
-        _uiState.update { it.copy(stalled = false) }
-        showToast("Audio output is blocked on this phone. Playing video without sound")
-        return@launch
+        _uiState.update { it.copy(stalled = false, audioBlocked = true) }
+      } else {
+        mc.trackSelectionParameters =
+          mc.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, false)
+            .build()
       }
-      mc.trackSelectionParameters =
-        mc.trackSelectionParameters.buildUpon()
-          .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, false)
-          .build()
-      // C: rebuild the file.
-      repairAndPlay()
     }
   }
+
   private val timeoutRetries = mutableSetOf<String>()
 
   /** First timeout: simply prepare again (a slow codec start often succeeds the second time). */
@@ -677,7 +677,7 @@ class PlayerViewModel(
     val builder =
       MediaItem.Builder()
         .setMediaId(entry.id.toString())
-        .setUri(com.example.util.RepairCache.get(application, entry.uri) ?: Uri.parse(entry.uri))
+        .setUri(Uri.parse(entry.uri))
         .setMediaMetadata(
           MediaMetadata.Builder()
             .setTitle(entry.title)

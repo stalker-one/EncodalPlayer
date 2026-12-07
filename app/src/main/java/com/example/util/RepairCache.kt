@@ -15,6 +15,11 @@ object RepairCache {
     return if (f.exists() && f.length() > 0) Uri.fromFile(f) else null
   }
 
+  fun clear(context: Context) {
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+    File(context.cacheDir, "repaired").listFiles()?.forEach { it.delete() }
+  }
+
   fun put(context: Context, uri: String, file: File) {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(uri, file.absolutePath).apply()
     trim(file.parentFile, keep = file)
