@@ -1,5 +1,19 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.roundToInt
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.BrightnessHigh
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
@@ -118,7 +132,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 
-private enum class ActiveSheet {
+internal enum class ActiveSheet {
   NONE,
   SPEED,
   AUDIO,
@@ -484,330 +498,30 @@ fun PlayerScreen(
       }
     }
 
-    // Main MX Player HUD Overlay
+    // Main HUD overlay (layout follows the reference design)
     AnimatedVisibility(
       visible = uiState.showControls && !uiState.isLocked,
       enter = fadeIn(),
       exit = fadeOut(),
       modifier = Modifier.fillMaxSize(),
     ) {
-      Box(modifier = Modifier.fillMaxSize()) {
-        // Top gradient + Top Bar
-        Row(
-          modifier =
-            Modifier.fillMaxWidth()
-              .align(Alignment.TopCenter)
-              .background(
-                Brush.verticalGradient(
-                  colors = listOf(Color.Black.copy(alpha = 0.86f), Color.Transparent)
-                )
-              )
-              .windowInsetsPadding(WindowInsets.safeDrawing)
-              .padding(horizontal = 8.dp, vertical = 8.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          IconButton(onClick = onBack, modifier = Modifier.testTag("player_back_btn")) {
-            Icon(
-              Icons.AutoMirrored.Filled.ArrowBack,
-              contentDescription = stringResource(R.string.cd_back),
-              tint = Color.White,
-            )
-          }
-
-          Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-              Text(
-                text = uiState.currentEntry?.title ?: "Encodal Player",
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-              )
-              var decoderMenu by remember { mutableStateOf(false) }
-              Box {
-                Surface(
-                  color = ElectricCyan.copy(alpha = 0.22f),
-                  shape = RoundedCornerShape(4.dp),
-                  modifier = Modifier.clickable { decoderMenu = true },
-                ) {
-                  Text(
-                    text = uiState.decoderBadge,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ElectricCyan,
-                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                  )
-                }
-                DropdownMenu(expanded = decoderMenu, onDismissRequest = { decoderMenu = false }) {
-                  com.example.data.local.DecoderMode.values().forEach { mode ->
-                    DropdownMenuItem(
-                      text = { Text(mode.label) },
-                      onClick = {
-                        decoderMenu = false
-                        viewModel.switchDecoder(mode)
-                      },
-                    )
-                  }
-                }
-              }
-            }
-            if (uiState.sleepTimerSecondsLeft > 0) {
-              Text(
-                text = "Sleep in ${formatDuration(uiState.sleepTimerSecondsLeft * 1000L)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = ElectricCyan,
-              )
-            }
-          }
-
-          IconButton(
-            onClick = { activeSheet = ActiveSheet.AUDIO },
-            modifier = Modifier.testTag("player_audio_btn"),
-          ) {
-            Icon(
-              Icons.Default.Audiotrack,
-              contentDescription = stringResource(R.string.cd_audio_tracks),
-              tint = Color.White,
-            )
-          }
-          IconButton(
-            onClick = { activeSheet = ActiveSheet.SUBTITLES },
-            modifier = Modifier.testTag("player_subtitles_btn"),
-          ) {
-            Icon(
-              Icons.Default.ClosedCaption,
-              contentDescription = stringResource(R.string.cd_subtitles),
-              tint = if (uiState.subtitlesEnabled) ElectricCyan else Color.White,
-            )
-          }
-          IconButton(
-            onClick = { activeSheet = ActiveSheet.QUEUE },
-            modifier = Modifier.testTag("player_queue_btn"),
-          ) {
-            Icon(
-              Icons.AutoMirrored.Filled.QueueMusic,
-              contentDescription = "Queue",
-              tint = Color.White,
-            )
-          }
-
-          Box {
-            IconButton(
-              onClick = { overflowMenuOpen = true },
-              modifier = Modifier.testTag("player_more_btn"),
-            ) {
-              Icon(Icons.Default.MoreVert, contentDescription = "More tools", tint = Color.White)
-            }
-            DropdownMenu(
-              expanded = overflowMenuOpen,
-              onDismissRequest = { overflowMenuOpen = false },
-            ) {
-              DropdownMenuItem(
-                text = { Text("Audio Equalizer") },
-                leadingIcon = { Icon(Icons.Default.GraphicEq, null) },
-                onClick = {
-                  overflowMenuOpen = false
-                  activeSheet = ActiveSheet.EQUALIZER
-                },
-              )
-              DropdownMenuItem(
-                text = { Text("Sleep Timer") },
-                leadingIcon = { Icon(Icons.Default.Timer, null) },
-                onClick = {
-                  overflowMenuOpen = false
-                  activeSheet = ActiveSheet.SLEEP
-                },
-              )
-              DropdownMenuItem(
-                text = { Text("Stream & Codec Info") },
-                leadingIcon = { Icon(Icons.Default.Info, null) },
-                onClick = {
-                  overflowMenuOpen = false
-                  activeSheet = ActiveSheet.INFO
-                },
-              )
-              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) {
-                DropdownMenuItem(
-                  text = { Text("Picture-in-Picture") },
-                  leadingIcon = { Icon(Icons.Default.PictureInPictureAlt, null) },
-                  onClick = {
-                    overflowMenuOpen = false
-                    enterPip(activity)
-                  },
-                )
-              }
-            }
-          }
-        }
-
-        // Center Transport Controls
-        Row(
-          modifier = Modifier.align(Alignment.Center),
-          horizontalArrangement = Arrangement.spacedBy(18.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          IconButton(
-            onClick = { viewModel.playPrevious() },
-            modifier = Modifier.size(48.dp).testTag("player_prev_btn"),
-          ) {
-            Icon(
-              Icons.Default.SkipPrevious,
-              contentDescription = stringResource(R.string.cd_previous),
-              tint = Color.White,
-              modifier = Modifier.size(34.dp),
-            )
-          }
-
-          IconButton(
-            onClick = { viewModel.seekBy(-uiState.settings.doubleTapSeekSeconds * 1000L) },
-            modifier = Modifier.size(48.dp).testTag("player_rewind_btn"),
-          ) {
-            Icon(
-              Icons.Default.Replay10,
-              contentDescription = stringResource(R.string.cd_rewind),
-              tint = Color.White,
-              modifier = Modifier.size(32.dp),
-            )
-          }
-
-          Surface(
-            color = ElectricCyan,
-            shape = CircleShape,
-            modifier =
-              Modifier.size(66.dp)
-                .clip(CircleShape)
-                .clickable { viewModel.togglePlayPause() }
-                .testTag("player_play_pause_btn"),
-          ) {
-            Box(contentAlignment = Alignment.Center) {
-              Icon(
-                imageVector = if (uiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                contentDescription = stringResource(R.string.cd_play_pause),
-                tint = ObsidianBg,
-                modifier = Modifier.size(38.dp),
-              )
-            }
-          }
-
-          IconButton(
-            onClick = { viewModel.seekBy(uiState.settings.doubleTapSeekSeconds * 1000L) },
-            modifier = Modifier.size(48.dp).testTag("player_forward_btn"),
-          ) {
-            Icon(
-              Icons.Default.Forward10,
-              contentDescription = stringResource(R.string.cd_forward),
-              tint = Color.White,
-              modifier = Modifier.size(32.dp),
-            )
-          }
-
-          IconButton(
-            onClick = { viewModel.playNext() },
-            modifier = Modifier.size(48.dp).testTag("player_next_btn"),
-          ) {
-            Icon(
-              Icons.Default.SkipNext,
-              contentDescription = stringResource(R.string.cd_next),
-              tint = Color.White,
-              modifier = Modifier.size(34.dp),
-            )
-          }
-        }
-
-        // Bottom HUD (Seekbar + MX Quick-Control Strip)
-        Column(
-          modifier =
-            Modifier.fillMaxWidth()
-              .align(Alignment.BottomCenter)
-              .background(
-                Brush.verticalGradient(
-                  colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.90f))
-                )
-              )
-              .windowInsetsPadding(WindowInsets.safeDrawing)
-              .padding(horizontal = 14.dp, vertical = 10.dp),
-        ) {
-          SeekBarRow(
-            positionFlow = viewModel.positionFlow,
-            fallbackDurationMs = uiState.durationMs,
-            showRemaining = uiState.showRemainingTime,
-            isScrubbing = isScrubbing,
-            scrubPositionMs = scrubPositionMs,
-            onScrub = {
-              isScrubbing = true
-              scrubPositionMs = it
-            },
-            onScrubFinished = {
-              viewModel.seekTo(scrubPositionMs)
-              isScrubbing = false
-            },
-            onToggleRemaining = { viewModel.toggleRemainingTime() },
-          )
-
-          Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            MxQuickPill(
-              icon = Icons.Default.LockOpen,
-              label = "Lock",
-              onClick = { viewModel.toggleLock() },
-              tag = "mx_lock_btn",
-            )
-            MxQuickPill(
-              icon = Icons.Default.Speed,
-              label = String.format(Locale.US, "%.2gx", uiState.playbackSpeed),
-              active = abs(uiState.playbackSpeed - 1.0f) > 0.02f,
-              onClick = { activeSheet = ActiveSheet.SPEED },
-              tag = "mx_speed_btn",
-            )
-            MxQuickPill(
-              icon = Icons.Default.AspectRatio,
-              label = uiState.aspectMode.label,
-              active = uiState.aspectMode != AspectMode.FIT,
-              onClick = { viewModel.cycleAspectMode() },
-              tag = "mx_aspect_btn",
-            )
-            MxQuickPill(
-              icon = Icons.Default.ScreenRotation,
-              label = if (uiState.isLandscape) "Portrait" else "Rotate",
-              active = uiState.isLandscape,
-              onClick = { viewModel.toggleOrientationFlag() },
-              tag = "mx_rotate_btn",
-            )
-            MxQuickPill(
-              icon =
-                if (uiState.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne
-                else Icons.Default.Repeat,
-              label =
-                when (uiState.repeatMode) {
-                  Player.REPEAT_MODE_ONE -> "Loop 1"
-                  Player.REPEAT_MODE_ALL -> "Loop All"
-                  else -> "Loop Off"
-                },
-              active = uiState.repeatMode != Player.REPEAT_MODE_OFF,
-              onClick = { viewModel.cycleRepeatMode() },
-              tag = "mx_repeat_btn",
-            )
-            MxQuickPill(
-              icon = Icons.Default.Headphones,
-              label = if (uiState.backgroundPlayEnabled) "BG On" else "BG Audio",
-              active = uiState.backgroundPlayEnabled,
-              onClick = { viewModel.toggleBackgroundPlay() },
-              tag = "mx_bg_audio_btn",
-            )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) {
-              MxQuickPill(
-                icon = Icons.Default.PictureInPictureAlt,
-                label = "PiP",
-                onClick = { enterPip(activity) },
-                tag = "mx_pip_btn",
-              )
-            }
-          }
-        }
-      }
+      PlayerHud(
+        viewModel = viewModel,
+        uiState = uiState,
+        activity = activity,
+        onBack = onBack,
+        isScrubbing = isScrubbing,
+        scrubPositionMs = scrubPositionMs,
+        onScrub = {
+          isScrubbing = true
+          scrubPositionMs = it
+        },
+        onScrubFinished = {
+          viewModel.seekTo(scrubPositionMs)
+          isScrubbing = false
+        },
+        onOpenSheet = { activeSheet = it },
+      )
     }
   }
 
@@ -975,5 +689,387 @@ private fun SeekBarRow(
       modifier =
         Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onToggleRemaining).padding(4.dp),
     )
+  }
+}
+
+
+private val HudCyan = Color(0xFF22D3EE)
+private val HudViolet = Color(0xFF8B5CF6)
+
+@Composable
+private fun PlayerHud(
+  viewModel: PlayerViewModel,
+  uiState: com.example.ui.viewmodel.PlayerUiState,
+  activity: Activity?,
+  onBack: () -> Unit,
+  isScrubbing: Boolean,
+  scrubPositionMs: Long,
+  onScrub: (Long) -> Unit,
+  onScrubFinished: () -> Unit,
+  onOpenSheet: (ActiveSheet) -> Unit,
+) {
+  val context = LocalContext.current
+  var toolsMenu by remember { mutableStateOf(false) }
+  var decoderMenu by remember { mutableStateOf(false) }
+  val seekSec = uiState.settings.doubleTapSeekSeconds
+
+  Box(Modifier.fillMaxSize()) {
+    // Top bar: back | centered title | share + settings
+    Box(
+      Modifier.fillMaxWidth()
+        .align(Alignment.TopCenter)
+        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent)))
+        .windowInsetsPadding(WindowInsets.safeDrawing)
+        .padding(horizontal = 8.dp, vertical = 6.dp),
+    ) {
+      IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart).testTag("player_back_btn")) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.cd_back), tint = HudCyan)
+      }
+      Column(
+        Modifier.align(Alignment.Center).padding(horizontal = 96.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Text(
+          uiState.currentEntry?.title ?: "Encodal Player",
+          style = MaterialTheme.typography.titleMedium,
+          color = Color.White,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        if (uiState.sleepTimerSecondsLeft > 0) {
+          Text(
+            "Sleep in ${formatDuration(uiState.sleepTimerSecondsLeft * 1000L)}",
+            style = MaterialTheme.typography.labelSmall,
+            color = HudCyan,
+          )
+        }
+      }
+      Row(Modifier.align(Alignment.CenterEnd)) {
+        IconButton(onClick = { shareCurrent(context, uiState.currentEntry) }) {
+          Icon(Icons.Default.Share, "Share", tint = HudCyan)
+        }
+        Box {
+          IconButton(onClick = { toolsMenu = true }, modifier = Modifier.testTag("player_more_btn")) {
+            Icon(Icons.Default.Settings, "Tools", tint = HudCyan)
+          }
+          DropdownMenu(expanded = toolsMenu, onDismissRequest = { toolsMenu = false }) {
+            DropdownMenuItem(
+              text = { Text("Audio tracks") },
+              leadingIcon = { Icon(Icons.Default.Audiotrack, null) },
+              onClick = { toolsMenu = false; onOpenSheet(ActiveSheet.AUDIO) },
+            )
+            DropdownMenuItem(
+              text = { Text("Queue") },
+              leadingIcon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, null) },
+              onClick = { toolsMenu = false; onOpenSheet(ActiveSheet.QUEUE) },
+            )
+            DropdownMenuItem(
+              text = { Text("Audio Equalizer") },
+              leadingIcon = { Icon(Icons.Default.GraphicEq, null) },
+              onClick = { toolsMenu = false; onOpenSheet(ActiveSheet.EQUALIZER) },
+            )
+            DropdownMenuItem(
+              text = { Text("Sleep Timer") },
+              leadingIcon = { Icon(Icons.Default.Timer, null) },
+              onClick = { toolsMenu = false; onOpenSheet(ActiveSheet.SLEEP) },
+            )
+            DropdownMenuItem(
+              text = { Text(if (uiState.backgroundPlayEnabled) "Background audio: On" else "Background audio: Off") },
+              leadingIcon = { Icon(Icons.Default.Headphones, null) },
+              onClick = { toolsMenu = false; viewModel.toggleBackgroundPlay() },
+            )
+            DropdownMenuItem(
+              text = { Text("Stream & Codec Info") },
+              leadingIcon = { Icon(Icons.Default.Info, null) },
+              onClick = { toolsMenu = false; onOpenSheet(ActiveSheet.INFO) },
+            )
+          }
+        }
+      }
+    }
+
+    // Left: volume bar, right: brightness bar
+    SideLevelBar(isVolume = true, activity = activity, modifier = Modifier.align(Alignment.CenterStart))
+    SideLevelBar(isVolume = false, activity = activity, modifier = Modifier.align(Alignment.CenterEnd))
+
+    // Center transport: 10s back | prev | play | next | 10s forward
+    Row(
+      Modifier.align(Alignment.Center),
+      horizontalArrangement = Arrangement.spacedBy(14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      SeekRing(forward = false, seconds = seekSec, tag = "player_rewind_btn") {
+        viewModel.seekBy(-seekSec * 1000L)
+      }
+      IconButton(onClick = { viewModel.playPrevious() }, modifier = Modifier.size(44.dp).testTag("player_prev_btn")) {
+        Icon(Icons.Default.SkipPrevious, stringResource(R.string.cd_previous), tint = Color.White, modifier = Modifier.size(32.dp))
+      }
+      IconButton(
+        onClick = { viewModel.togglePlayPause() },
+        modifier = Modifier.size(72.dp).testTag("player_play_pause_btn"),
+      ) {
+        Icon(
+          if (uiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+          stringResource(R.string.cd_play_pause),
+          tint = Color.White,
+          modifier = Modifier.size(64.dp),
+        )
+      }
+      IconButton(onClick = { viewModel.playNext() }, modifier = Modifier.size(44.dp).testTag("player_next_btn")) {
+        Icon(Icons.Default.SkipNext, stringResource(R.string.cd_next), tint = Color.White, modifier = Modifier.size(32.dp))
+      }
+      SeekRing(forward = true, seconds = seekSec, tag = "player_forward_btn") {
+        viewModel.seekBy(seekSec * 1000L)
+      }
+    }
+
+    // Bottom: seek line, then time (left) and icon row (right)
+    Column(
+      Modifier.fillMaxWidth()
+        .align(Alignment.BottomCenter)
+        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
+        .windowInsetsPadding(WindowInsets.safeDrawing)
+        .padding(horizontal = 16.dp, vertical = 6.dp),
+    ) {
+      HudSeekLine(
+        positionFlow = viewModel.positionFlow,
+        fallbackDurationMs = uiState.durationMs,
+        isScrubbing = isScrubbing,
+        scrubPositionMs = scrubPositionMs,
+        onScrub = onScrub,
+        onScrubFinished = onScrubFinished,
+      )
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        HudTime(
+          positionFlow = viewModel.positionFlow,
+          fallbackDurationMs = uiState.durationMs,
+          isScrubbing = isScrubbing,
+          scrubPositionMs = scrubPositionMs,
+          modifier = Modifier.clickable { viewModel.toggleRemainingTime() },
+        )
+        Row(
+          Modifier.weight(1f).horizontalScroll(rememberScrollState(), reverseScrolling = true),
+          horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          HudIcon(Icons.Default.ClosedCaption, "Subtitles", if (uiState.subtitlesEnabled) HudCyan else Color.White, "player_subtitles_btn") {
+            onOpenSheet(ActiveSheet.SUBTITLES)
+          }
+          Box {
+            HudIcon(Icons.Default.Settings, "Decoder", Color.White, "mx_decoder_btn") { decoderMenu = true }
+            DropdownMenu(expanded = decoderMenu, onDismissRequest = { decoderMenu = false }) {
+              com.example.data.local.DecoderMode.values().forEach { mode ->
+                DropdownMenuItem(
+                  text = { Text(mode.label + if (mode.label == uiState.decoderBadge) "  \u2713" else "") },
+                  onClick = { decoderMenu = false; viewModel.switchDecoder(mode) },
+                )
+              }
+            }
+          }
+          Text(
+            String.format(Locale.US, "%.2gx", uiState.playbackSpeed),
+            style = MaterialTheme.typography.labelLarge,
+            color = if (abs(uiState.playbackSpeed - 1f) > 0.02f) HudCyan else Color.White,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onOpenSheet(ActiveSheet.SPEED) }
+              .padding(horizontal = 8.dp, vertical = 8.dp).testTag("mx_speed_btn"),
+          )
+          HudIcon(
+            if (uiState.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+            "Loop",
+            if (uiState.repeatMode != Player.REPEAT_MODE_OFF) HudCyan else Color.White,
+            "mx_repeat_btn",
+          ) { viewModel.cycleRepeatMode() }
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) {
+            Text(
+              "PIP",
+              style = MaterialTheme.typography.labelSmall,
+              color = Color.White,
+              modifier = Modifier.padding(horizontal = 4.dp)
+                .border(1.dp, HudViolet, RoundedCornerShape(4.dp))
+                .clip(RoundedCornerShape(4.dp))
+                .clickable { enterPip(activity) }
+                .padding(horizontal = 6.dp, vertical = 3.dp)
+                .testTag("mx_pip_btn"),
+            )
+          }
+          HudIcon(Icons.Default.Cast, "Cast", Color.White, "mx_cast_btn") {
+            runCatching {
+              context.startActivity(
+                android.content.Intent(android.provider.Settings.ACTION_CAST_SETTINGS)
+                  .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+              )
+            }
+          }
+          HudIcon(
+            Icons.Default.Fullscreen,
+            "Aspect: ${uiState.aspectMode.label}",
+            if (uiState.aspectMode != AspectMode.FIT) HudCyan else Color.White,
+            "mx_aspect_btn",
+          ) { viewModel.cycleAspectMode() }
+          HudIcon(Icons.Default.LockOpen, "Lock", Color.White, "mx_lock_btn") { viewModel.toggleLock() }
+          HudIcon(
+            Icons.Default.ScreenRotation,
+            "Rotate",
+            if (uiState.isLandscape) HudCyan else Color.White,
+            "mx_rotate_btn",
+          ) { viewModel.toggleOrientationFlag() }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun HudIcon(icon: ImageVector, desc: String, tint: Color, tag: String, onClick: () -> Unit) {
+  IconButton(onClick = onClick, modifier = Modifier.size(40.dp).testTag(tag)) {
+    Icon(icon, desc, tint = tint, modifier = Modifier.size(22.dp))
+  }
+}
+
+@Composable
+private fun SeekRing(forward: Boolean, seconds: Int, tag: String, onClick: () -> Unit) {
+  Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(
+      Modifier.size(64.dp)
+        .clip(CircleShape)
+        .background(Color.Black.copy(alpha = 0.45f))
+        .border(2.dp, Brush.sweepGradient(listOf(HudCyan, HudViolet, HudCyan)), CircleShape)
+        .clickable(onClick = onClick)
+        .testTag(tag),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        if (forward) Icons.Default.Forward10 else Icons.Default.Replay10,
+        null,
+        tint = Color.White,
+        modifier = Modifier.size(34.dp),
+      )
+    }
+    Text(
+      if (forward) "${seconds}s forward" else "${seconds}s back",
+      style = MaterialTheme.typography.labelSmall,
+      color = Color.White,
+      modifier = Modifier.padding(top = 2.dp),
+    )
+  }
+}
+
+/** Vertical level bar with an icon underneath: volume (left) or screen brightness (right). */
+@Composable
+private fun SideLevelBar(isVolume: Boolean, activity: Activity?, modifier: Modifier) {
+  val context = LocalContext.current
+  val audio = remember { context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
+  var level by remember {
+    mutableFloatStateOf(
+      if (isVolume) {
+        audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() /
+          audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+      } else {
+        val w = activity?.window?.attributes?.screenBrightness ?: -1f
+        if (w >= 0f) w else 0.5f
+      }
+    )
+  }
+  fun apply(v: Float) {
+    level = v.coerceIn(0f, 1f)
+    if (isVolume) {
+      val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+      audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (level * max).roundToInt(), 0)
+    } else {
+      activity?.window?.let { w ->
+        val a = w.attributes
+        a.screenBrightness = level.coerceAtLeast(0.02f)
+        w.attributes = a
+      }
+    }
+  }
+  Column(
+    modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 14.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Box(
+      Modifier.width(36.dp).height(130.dp)
+        .pointerInput(Unit) {
+          detectTapGestures { apply(1f - it.y / size.height) }
+        }
+        .pointerInput(Unit) {
+          detectVerticalDragGestures { change, _ -> apply(1f - change.position.y / size.height) }
+        },
+      contentAlignment = Alignment.Center,
+    ) {
+      Box(Modifier.width(5.dp).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.3f)))
+      Box(
+        Modifier.width(5.dp).fillMaxHeight(level.coerceIn(0.02f, 1f)).align(Alignment.BottomCenter)
+          .clip(RoundedCornerShape(3.dp)).background(HudCyan)
+      )
+    }
+    Spacer(Modifier.height(6.dp))
+    Icon(
+      if (isVolume) Icons.AutoMirrored.Filled.VolumeUp else Icons.Default.BrightnessHigh,
+      null,
+      tint = HudCyan,
+      modifier = Modifier.size(22.dp),
+    )
+  }
+}
+
+@Composable
+private fun HudSeekLine(
+  positionFlow: kotlinx.coroutines.flow.StateFlow<com.example.ui.viewmodel.PlaybackPosition>,
+  fallbackDurationMs: Long,
+  isScrubbing: Boolean,
+  scrubPositionMs: Long,
+  onScrub: (Long) -> Unit,
+  onScrubFinished: () -> Unit,
+) {
+  val position by positionFlow.collectAsStateWithLifecycle()
+  val total = (if (position.durationMs > 0L) position.durationMs else fallbackDurationMs).coerceAtLeast(1L)
+  val shown = if (isScrubbing) scrubPositionMs else position.positionMs
+  Slider(
+    value = shown.toFloat().coerceIn(0f, total.toFloat()),
+    onValueChange = { onScrub(it.toLong()) },
+    onValueChangeFinished = onScrubFinished,
+    valueRange = 0f..total.toFloat(),
+    colors = SliderDefaults.colors(
+      thumbColor = HudCyan,
+      activeTrackColor = HudCyan,
+      inactiveTrackColor = Color.White.copy(alpha = 0.25f),
+    ),
+    modifier = Modifier.fillMaxWidth().testTag("player_seekbar"),
+  )
+}
+
+@Composable
+private fun HudTime(
+  positionFlow: kotlinx.coroutines.flow.StateFlow<com.example.ui.viewmodel.PlaybackPosition>,
+  fallbackDurationMs: Long,
+  isScrubbing: Boolean,
+  scrubPositionMs: Long,
+  modifier: Modifier = Modifier,
+) {
+  val position by positionFlow.collectAsStateWithLifecycle()
+  val total = if (position.durationMs > 0L) position.durationMs else fallbackDurationMs
+  val shown = if (isScrubbing) scrubPositionMs else position.positionMs
+  Text(
+    "${formatDuration(shown)} / ${formatDuration(total)}",
+    style = MaterialTheme.typography.labelLarge,
+    color = Color.White,
+    modifier = modifier.padding(end = 8.dp),
+  )
+}
+
+private fun shareCurrent(context: android.content.Context, entry: com.example.data.local.MediaEntryEntity?) {
+  entry ?: return
+  runCatching {
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+    if (entry.uri.startsWith("http")) {
+      send.type = "text/plain"
+      send.putExtra(android.content.Intent.EXTRA_TEXT, entry.uri)
+    } else {
+      send.type = entry.mimeType.ifBlank { "video/*" }
+      send.putExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri.parse(entry.uri))
+      send.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(android.content.Intent.createChooser(send, entry.title).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
   }
 }
