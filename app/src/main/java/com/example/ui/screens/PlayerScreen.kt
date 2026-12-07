@@ -339,6 +339,24 @@ fun PlayerScreen(
       )
     }
 
+    if (uiState.audioBlocked && !uiState.repairing) {
+      Surface(
+        color = ObsidianBg.copy(alpha = 0.85f),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.align(Alignment.TopCenter).padding(top = 96.dp),
+      ) {
+        Row(
+          modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text("No sound for this file", style = MaterialTheme.typography.labelMedium, color = Color.White)
+          androidx.compose.material3.TextButton(onClick = { viewModel.repairAndPlay() }) {
+            Text("Fix sound", color = ElectricCyan)
+          }
+        }
+      }
+    }
+
     // Stalled / repairing card
     if (uiState.repairing) {
       Surface(

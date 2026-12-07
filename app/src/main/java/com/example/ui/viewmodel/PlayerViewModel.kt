@@ -58,6 +58,7 @@ data class PlayerUiState(
   val isPlaying: Boolean = false,
   val isBuffering: Boolean = false,
   val stalled: Boolean = false,
+  val audioBlocked: Boolean = false,
   val stallInfo: String = "",
   val repairing: Boolean = false,
   val repairProgress: Float = 0f,
@@ -402,8 +403,7 @@ class PlayerViewModel(
             mc.currentPosition <= resumePos + 1000L) {
           val id = mc.currentMediaItem?.mediaId.orEmpty()
           if (autoRepaired.add(id)) {
-            showToast("Fixing this file for playback…")
-            repairAndPlay()
+            startVideoOnly(generation)
             return@launch
           }
         }
@@ -430,7 +430,7 @@ class PlayerViewModel(
           }
           // Fix it automatically once per file; the card stays available for a second try.
           val id = mc.currentMediaItem?.mediaId.orEmpty()
-          if (autoRepaired.add(id)) runRecoveryLadder(generation)
+          if (autoRepaired.add(id)) startVideoOnly(generation)
         }
       }
 
@@ -506,6 +506,92 @@ class PlayerViewModel(
     mc.seekTo(index, position)
     mc.play()
     return true
+  }
+
+  /** Re-muxes the current file into a clean interleaved MP4 and plays that copy from the same spot. */
+  fun repairAndPlay() {
+    val mc = controller ?: return
+    val item = mc.currentMediaItem ?: return
+    val uri = item.localConfiguration?.uri ?: return
+    if (uri.scheme == "http" || uri.scheme == "https" || uri.scheme == "rtsp") {
+      showToast("Repair works on files stored on this phone")
+      return
+    }
+    val index = mc.currentMediaItemIndex
+    val position = mc.currentPosition
+    _uiState.update { it.copy(repairing = true, repairProgress = 0f, stalled = false, errorMessage = null) }
+    mc.pause()
+    viewModelScope.launch {
+      val dir = java.io.File(application.cacheDir, "repaired")
+      val out = java.io.File(dir, "fix_${System.currentTimeMillis()}.mp4")
+      val ok =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+          com.example.util.MediaRepair.repair(application, uri, out) { p ->
+            _uiState.update { it.copy(repairProgress = p) }
+          }
+        }
+      _uiState.update { it.copy(repairing = false) }
+      if (!ok) {
+        _uiState.update { it.copy(errorMessage = "Could not repair this file. [REPAIR_FAILED]") }
+        return@launch
+      }
+      val c = controller ?: return@launch
+      c.trackSelectionParameters =
+        c.trackSelectionParameters.buildUpon()
+          .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, false)
+          .build()
+      c.replaceMediaItem(index, item.buildUpon().setUri(Uri.fromFile(out)).build())
+      c.prepare()
+      c.seekTo(index, position)
+      c.play()
+      _uiState.update { it.copy(audioBlocked = false) }
+      // If the repaired copy does not start either, go back to the original, picture only.
+      kotlinx.coroutines.delay(6000)
+      val c2 = controller ?: return@launch
+      if (!c2.isPlaying && c2.currentPosition <= position + 1000L && !_uiState.value.repairing) {
+        c2.replaceMediaItem(index, item)
+        c2.trackSelectionParameters =
+          c2.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, true)
+            .build()
+        c2.prepare()
+        c2.seekTo(index, position)
+        c2.play()
+        _uiState.update { it.copy(audioBlocked = true) }
+        showToast("Could not fix the sound for this file")
+      } else {
+        showToast("Playing repaired copy")
+      }
+    }
+  }
+
+  init {
+    // Earlier builds cached repaired copies; never reuse them.
+    runCatching { com.example.util.RepairCache.clear(application) }
+  }
+
+  private val autoRepaired = mutableSetOf<String>()
+
+  /** Video must always play: if audio can't start, play the picture without it and offer a fix. */
+  private fun startVideoOnly(generation: Int) {
+    viewModelScope.launch {
+      val mc = controller ?: return@launch
+      mc.trackSelectionParameters =
+        mc.trackSelectionParameters.buildUpon()
+          .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, true)
+          .build()
+      mc.play()
+      kotlinx.coroutines.delay(3000)
+      if (generation != loadGeneration) return@launch
+      if (mc.isPlaying) {
+        _uiState.update { it.copy(stalled = false, audioBlocked = true) }
+      } else {
+        mc.trackSelectionParameters =
+          mc.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, false)
+            .build()
+      }
+    }
   }
 
   /** Re-muxes the current file into a clean interleaved MP4 and plays that copy from the same spot. */
@@ -677,7 +763,7 @@ class PlayerViewModel(
     val builder =
       MediaItem.Builder()
         .setMediaId(entry.id.toString())
-        .setUri(com.example.util.RepairCache.get(application, entry.uri) ?: Uri.parse(entry.uri))
+        .setUri(Uri.parse(entry.uri))
         .setMediaMetadata(
           MediaMetadata.Builder()
             .setTitle(entry.title)
