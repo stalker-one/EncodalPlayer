@@ -23,7 +23,7 @@ class StartupLoadControl(private val base: DefaultLoadControl) : LoadControl by 
   private val maxStartupBytes = 96L * 1024 * 1024
 
   override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
-    if (!PlaybackProgress.settled && base.allocator.totalBytesAllocated < maxStartupBytes) return true
+    if (!PlaybackProgress.settled && base.getAllocator().getTotalBytesAllocated() < maxStartupBytes) return true
     return base.shouldContinueLoading(parameters)
   }
 }
