@@ -98,9 +98,8 @@ class PlaybackService : MediaSessionService() {
       }
 
     val renderersFactory =
-      // FFmpeg software decoders (AC3/EAC3/DTS/MP2/AMR/...) when the phone cannot decode a format.
-      io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory(this)
-        .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+      DefaultRenderersFactory(this)
+        .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
         .setMediaCodecSelector(codecSelector)
         .setEnableDecoderFallback(true)
 
