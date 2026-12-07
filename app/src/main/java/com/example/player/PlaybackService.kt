@@ -108,14 +108,15 @@ class PlaybackService : MediaSessionService() {
       DefaultLoadControl.Builder()
         .setBufferDurationsMs(
           /* minBufferMs = */ 20_000,
-          /* maxBufferMs = */ 60_000,
+          /* maxBufferMs = */ 600_000,
           // 4K / high-bitrate streams need a real cushion before starting, or they stall right away.
           /* bufferForPlaybackMs = */ 1_000,
           /* bufferForPlaybackAfterRebufferMs = */ 2_500,
         )
-        .setPrioritizeTimeOverSizeThresholds(true)
+        // Byte-bound instead of time-bound so far-interleaved audio is still reached.
+        .setTargetBufferBytes(96 * 1024 * 1024)
+        .setPrioritizeTimeOverSizeThresholds(false)
         .build()
-        .let { StartupLoadControl(it) }
 
     val audioAttributes =
       AudioAttributes.Builder()
