@@ -16,6 +16,8 @@ android {
   defaultConfig {
     applicationId = "com.aistudio.encodalplayer.mxk7q"
     minSdk = 24
+    // FFmpeg libraries are large; ship 64-bit ARM only (all current phones) to keep the APK small.
+    ndk { abiFilters += listOf("arm64-v8a") }
     targetSdk = 36
     val ciBuildNumber = (project.findProperty("appVersionCode") as? String)?.toIntOrNull() ?: 1
     versionCode = ciBuildNumber
@@ -114,6 +116,7 @@ dependencies {
   implementation(libs.androidx.media3.exoplayer.smoothstreaming)
   implementation(libs.androidx.media3.exoplayer.rtsp)
   implementation(libs.androidx.media3.session)
+  implementation(libs.nextlib.media3ext)
   // QR: Google's code scanner needs no camera permission; ZXing core draws the QR code we show.
   implementation(libs.play.services.code.scanner)
   implementation(libs.zxing.core)
