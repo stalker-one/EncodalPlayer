@@ -275,10 +275,7 @@ fun SettingsScreen(
           ) {
             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
               Text("What's new in this version", style = MaterialTheme.typography.titleMedium)
-              Text(
-                notes.ifBlank { "Bug fixes and improvements." },
-                style = MaterialTheme.typography.bodyMedium,
-              )
+              com.example.ui.components.ReleaseNotesList(notes)
             }
           }
         }

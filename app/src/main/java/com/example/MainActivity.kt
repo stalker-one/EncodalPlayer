@@ -327,6 +327,28 @@ private fun EncodalAppShell(
   var showCreatePlaylistDialog by remember { mutableStateOf(false) }
 
   // Check for a newer release once per launch and offer to install it without leaving the app.
+  val crashContext = androidx.compose.ui.platform.LocalContext.current
+  var crashReport by remember {
+    mutableStateOf(
+      runCatching {
+        val f = java.io.File(crashContext.filesDir, "last_crash.txt")
+        if (f.exists()) f.readText().also { f.delete() } else null
+      }.getOrNull()
+    )
+  }
+  crashReport?.let { report ->
+    androidx.compose.material3.AlertDialog(
+      onDismissRequest = { crashReport = null },
+      title = { Text("App closed unexpectedly last time") },
+      text = {
+        Column(Modifier.heightIn(max = 260.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+          Text("The intro video is now disabled. Details:", style = MaterialTheme.typography.bodySmall)
+          Text(report, style = MaterialTheme.typography.labelSmall)
+        }
+      },
+      confirmButton = { TextButton(onClick = { crashReport = null }) { Text("OK") } },
+    )
+  }
   var updatePromptDismissed by rememberSaveable { mutableStateOf(false) }
   LaunchedEffect(Unit) { libraryViewModel.checkForUpdates() }
   val pendingUpdate = updateState as? com.example.util.UpdateCheckResult.UpdateAvailable
@@ -338,7 +360,7 @@ private fun EncodalAppShell(
         Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
           Text(
             buildString {
-              append(pendingUpdate.releaseTitle.ifBlank { pendingUpdate.latestTag })
+              append(pendingUpdate.latestTag.ifBlank { pendingUpdate.releaseTitle })
               if (pendingUpdate.apkSizeBytes > 0L) {
                 append("  ·  ")
                 append(com.example.util.formatFileSize(pendingUpdate.apkSizeBytes))
@@ -351,10 +373,7 @@ private fun EncodalAppShell(
             modifier =
               Modifier.heightIn(max = 240.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())
           ) {
-            Text(
-              pendingUpdate.releaseNotes.ifBlank { "Bug fixes and improvements." },
-              style = MaterialTheme.typography.bodySmall,
-            )
+            com.example.ui.components.ReleaseNotesList(pendingUpdate.releaseNotes)
           }
           com.example.ui.components.UpdateActions(
             apkUrl = pendingUpdate.apkDownloadUrl,

@@ -67,7 +67,7 @@ object GitHubUpdateChecker {
         val json = JSONObject(body)
         val tagName = json.optString("tag_name", "")
         val releaseName = json.optString("name", tagName).ifBlank { tagName }
-        val releaseNotes = json.optString("body", "")
+        val releaseNotes = cleanReleaseNotes(json.optString("body", ""))
         val htmlUrl =
           json.optString("html_url", "https://github.com/$cleanSlug/releases/latest")
 
@@ -192,4 +192,34 @@ object GitHubUpdateChecker {
     val match = Regex("(\\d+)$").find(tagName.trim()) ?: return null
     return match.groupValues[1].toIntOrNull()
   }
+}
+
+
+/** Turns raw GitHub release notes into one plain feature per line (no links, authors or boilerplate). */
+fun cleanReleaseNotes(raw: String): String {
+  val urlRegex = Regex("https?://\\S+")
+  return raw
+    .lines()
+    .map { it.trim() }
+    .filterNot {
+      it.isBlank() ||
+        it.startsWith("#") ||
+        it.startsWith("**Full Changelog", ignoreCase = true) ||
+        it.startsWith("Full Changelog", ignoreCase = true) ||
+        it.startsWith("Automated Android APK build", ignoreCase = true) ||
+        it.contains("New Contributors", ignoreCase = true)
+    }
+    .map { line ->
+      line
+        .trimStart('*', '-', '•', ' ')
+        .replace(Regex("\\s+by\\s+@\\S+(\\s+in\\s+\\S+)?"), "")
+        .replace(urlRegex, "")
+        .replace(Regex("@\\S+"), "")
+        .replace("**", "")
+        .replace("`", "")
+        .trim()
+    }
+    .filter { it.length > 2 }
+    .distinct()
+    .joinToString("\n")
 }
