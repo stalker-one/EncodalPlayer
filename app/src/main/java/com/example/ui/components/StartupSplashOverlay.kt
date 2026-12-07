@@ -34,6 +34,13 @@ fun StartupSplashOverlay(
 ) {
   if (!visible) return
   val context = LocalContext.current
+  val skip = remember {
+    runCatching { context.getSharedPreferences("startup", 0).getBoolean("skip_intro", false) }.getOrDefault(false)
+  }
+  if (skip) {
+    LaunchedEffect(Unit) { onFinished() }
+    return
+  }
   val surface = remember { SurfaceView(context) }
   val player =
     remember {

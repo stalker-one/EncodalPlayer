@@ -19,6 +19,14 @@ class EncodalApplication : Application() {
 
   override fun onCreate() {
     super.onCreate()
+    val previous = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { t, e ->
+      runCatching {
+        java.io.File(filesDir, "last_crash.txt").writeText(android.util.Log.getStackTraceString(e).take(4000))
+        getSharedPreferences("startup", MODE_PRIVATE).edit().putBoolean("skip_intro", true).commit()
+      }
+      previous?.uncaughtException(t, e)
+    }
     container = AppContainer(this)
   }
 }
