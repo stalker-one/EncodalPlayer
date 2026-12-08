@@ -724,24 +724,21 @@ private fun PlayerHud(
   val context = LocalContext.current
   var toolsMenu by remember { mutableStateOf(false) }
   var decoderMenu by remember { mutableStateOf(false) }
-  val seekSec = uiState.settings.doubleTapSeekSeconds
 
   Box(Modifier.fillMaxSize()) {
     // Top bar: back | centered title | share + settings
-    Box(
+    Row(
       Modifier.fillMaxWidth()
         .align(Alignment.TopCenter)
         .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent)))
         .windowInsetsPadding(WindowInsets.safeDrawing)
         .padding(horizontal = 8.dp, vertical = 6.dp),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
-      IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart).testTag("player_back_btn")) {
+      IconButton(onClick = onBack, modifier = Modifier.testTag("player_back_btn")) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.cd_back), tint = HudCyan)
       }
-      Column(
-        Modifier.align(Alignment.Center).padding(horizontal = 96.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-      ) {
+      Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
         Text(
           uiState.currentEntry?.title ?: "Encodal Player",
           style = MaterialTheme.typography.titleMedium,
@@ -757,7 +754,7 @@ private fun PlayerHud(
           )
         }
       }
-      Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { onOpenSheet(ActiveSheet.SUBTITLES) }, modifier = Modifier.testTag("player_subtitles_btn")) {
           Icon(Icons.Default.ClosedCaption, "Subtitles", tint = if (uiState.subtitlesEnabled) HudCyan else Color.White)
         }
@@ -806,6 +803,11 @@ private fun PlayerHud(
               onClick = { toolsMenu = false; onOpenSheet(ActiveSheet.EQUALIZER) },
             )
             DropdownMenuItem(
+              text = { Text("Stream & Codec Info") },
+              leadingIcon = { Icon(Icons.Default.Info, null) },
+              onClick = { toolsMenu = false; onOpenSheet(ActiveSheet.INFO) },
+            )
+            DropdownMenuItem(
               text = { Text("Sleep Timer") },
               leadingIcon = { Icon(Icons.Default.Timer, null) },
               onClick = { toolsMenu = false; onOpenSheet(ActiveSheet.SLEEP) },
@@ -828,9 +830,6 @@ private fun PlayerHud(
       horizontalArrangement = Arrangement.spacedBy(14.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      SeekRing(forward = false, seconds = seekSec, tag = "player_rewind_btn") {
-        viewModel.seekBy(-seekSec * 1000L)
-      }
       IconButton(onClick = { viewModel.playPrevious() }, modifier = Modifier.size(44.dp).testTag("player_prev_btn")) {
         Icon(Icons.Default.SkipPrevious, stringResource(R.string.cd_previous), tint = Color.White, modifier = Modifier.size(32.dp))
       }
@@ -847,9 +846,6 @@ private fun PlayerHud(
       }
       IconButton(onClick = { viewModel.playNext() }, modifier = Modifier.size(44.dp).testTag("player_next_btn")) {
         Icon(Icons.Default.SkipNext, stringResource(R.string.cd_next), tint = Color.White, modifier = Modifier.size(32.dp))
-      }
-      SeekRing(forward = true, seconds = seekSec, tag = "player_forward_btn") {
-        viewModel.seekBy(seekSec * 1000L)
       }
     }
 
