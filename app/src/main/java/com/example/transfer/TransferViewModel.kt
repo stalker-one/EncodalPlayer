@@ -50,6 +50,9 @@ data class TransferUiState(
   val selectedPeerKeys: Set<String> = emptySet(),
   val sendPaused: Boolean = false,
   val receivePaused: Boolean = false,
+  val turboStatus: String = "",
+  val turboPeers: List<TurboPeer> = emptyList(),
+  val turboLinked: Boolean = false,
   val manualAddress: String = "",
   val pinInput: String = "",
   val selectedFiles: List<SendItem> = emptyList(),
@@ -70,12 +73,22 @@ class TransferViewModel(private val app: Application) : ViewModel() {
   val uiState: StateFlow<TransferUiState> = _state.asStateFlow()
 
   private var senders: List<FileSender> = emptyList()
+  private val wifiDirect = WifiDirect(app)
   private val historyStore = TransferHistoryStore(app)
   private val receiveMeta = ConcurrentHashMap<Long, Pair<String, Long>>() // id -> (sender host, start ms)
   /** Start sending as soon as files are picked (set when a device was chosen before any files). */
   private var autoSendAfterPick = false
 
   init {
+    viewModelScope.launch { wifiDirect.status.collect { t -> _state.update { it.copy(turboStatus = t) } } }
+    viewModelScope.launch { wifiDirect.peers.collect { p -> _state.update { it.copy(turboPeers = p) } } }
+    viewModelScope.launch {
+      wifiDirect.linkedOwner.collect { owner ->
+        _state.update { it.copy(turboLinked = owner != null) }
+        // Sender joined the receiver's group: find it over the direct link and select it.
+        if (owner != null && _state.value.mode == TransferMode.SEND) scanForDevices()
+      }
+    }
     _state.update { it.copy(deviceName = Build.MODEL ?: "This device", history = historyStore.load()) }
   }
 
@@ -221,9 +234,23 @@ class TransferViewModel(private val app: Application) : ViewModel() {
     }
   }
 
+  /** Receiver: open a Wi-Fi Direct group so a sender can join at full direct-link speed. */
+  fun startTurboHost() {
+    wifiDirect.createGroup()
+  }
+
+  fun startTurboSearch() {
+    wifiDirect.discover()
+  }
+
+  fun connectTurbo(peer: TurboPeer) {
+    wifiDirect.connect(peer.address)
+  }
+
   fun stopReceiving() {
     receiver?.stop()
     receiver = null
+    wifiDirect.stop()
     _state.update { it.copy(receiving = false, receivePaused = false, receiveAddress = null, pin = "") }
   }
 
@@ -515,6 +542,7 @@ class TransferViewModel(private val app: Application) : ViewModel() {
   override fun onCleared() {
     receiver?.stop()
     receiver = null
+    wifiDirect.stop()
     senders.forEach { it.cancel() }
     super.onCleared()
   }
