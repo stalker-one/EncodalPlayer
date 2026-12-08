@@ -1029,6 +1029,7 @@ private fun SideLevelBar(isVolume: Boolean, activity: Activity?, modifier: Modif
   }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun HudSeekLine(
   positionFlow: kotlinx.coroutines.flow.StateFlow<com.example.ui.viewmodel.PlaybackPosition>,
