@@ -124,6 +124,8 @@ fun TransferScreen(
   modifier: Modifier = Modifier,
   /** When set, file picking opens the in-app Select Files screen instead of the system picker. */
   onOpenPicker: (() -> Unit)? = null,
+  /** Opens a received file inside the app (player / image viewer). Return false to fall back to the system. */
+  onOpenReceived: ((IncomingFile) -> Boolean)? = null,
 ) {
   val context = androidx.compose.ui.platform.LocalContext.current
   val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -200,7 +202,40 @@ fun TransferScreen(
     verticalArrangement = Arrangement.spacedBy(14.dp),
     modifier = Modifier.weight(1f).fillMaxWidth(),
   ) {
-    item { ShareHero(state, viewModel) }
+    item {
+      ShareHero(
+        state,
+        viewModel,
+        onSend = {
+          viewModel.setMode(TransferMode.SEND)
+          if (state.selectedFiles.isEmpty() && !state.sending) openFilePicker()
+        },
+        onReceive = {
+          viewModel.setMode(TransferMode.RECEIVE)
+          if (!state.receiving) viewModel.startReceiving()
+        },
+      )
+    }
+
+    state.summary?.let { summary ->
+      item {
+        Surface(
+          color = MintAccent.copy(alpha = 0.14f),
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.fillMaxWidth().border(1.dp, MintAccent.copy(alpha = 0.4f), RoundedCornerShape(14.dp)),
+        ) {
+          Row(
+            modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MintAccent)
+            Text(summary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            IconButton(onClick = viewModel::clearMessage) { Icon(Icons.Default.Close, contentDescription = "Dismiss") }
+          }
+        }
+      }
+    }
 
     state.message?.let { message ->
       item {
@@ -235,7 +270,15 @@ fun TransferScreen(
         ) {
           openFilePicker()
         }
-      TransferMode.RECEIVE -> receiveSection(state, viewModel, onTurboHost = { withTurbo { viewModel.startTurboHost() } })
+      TransferMode.RECEIVE ->
+        receiveSection(
+          state,
+          viewModel,
+          onTurboHost = { withTurbo { viewModel.startTurboHost() } },
+          onOpen = { f ->
+            if (onOpenReceived?.invoke(f) != true) openReceivedExternally(context, f)
+          },
+        )
       TransferMode.HISTORY -> historySection(state, viewModel)
     }
   }
@@ -306,6 +349,17 @@ private fun SpeedCard(state: TransferUiState, viewModel: TransferViewModel) {
         Text(
           "${formatFileSize(state.sentBytes).ifEmpty { "0 B" }} of ${formatFileSize(state.totalBytes)}" +
             (if (etaSeconds >= 0) " • ${etaSeconds / 60}:${"%02d".format(etaSeconds % 60)} left" else ""),
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      if (!state.sending) {
+        val active = state.incoming.filter { it.status == IncomingStatus.RECEIVING }
+        val remaining = active.sumOf { (it.totalBytes - it.receivedBytes).coerceAtLeast(0L) }
+        val eta = if (state.speedBytesPerSecond > 0) remaining / state.speedBytesPerSecond else -1L
+        Text(
+          "${active.size} file${if (active.size == 1) "" else "s"} • ${formatFileSize(remaining)} left" +
+            (if (eta >= 0) " • ${eta / 60}:${"%02d".format(eta % 60)} remaining" else ""),
           style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -829,6 +883,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.receiveSection(
   state: TransferUiState,
   viewModel: TransferViewModel,
   onTurboHost: () -> Unit,
+  onOpen: (IncomingFile) -> Unit,
 ) {
   item {
     Section(if (state.receiving) "Ready to receive" else "Receive files") {
@@ -920,16 +975,20 @@ private fun androidx.compose.foundation.lazy.LazyListScope.receiveSection(
   }
 
   if (state.incoming.isNotEmpty()) {
-    items(state.incoming.asReversed(), key = { it.id }) { IncomingRow(it) }
+    items(state.incoming.asReversed(), key = { it.id }) { IncomingRow(it, onOpen) }
   }
 }
 
 @Composable
-private fun IncomingRow(file: IncomingFile) {
+private fun IncomingRow(file: IncomingFile, onOpen: (IncomingFile) -> Unit = {}) {
   Surface(
     color = MaterialTheme.colorScheme.surfaceContainerLow,
     shape = RoundedCornerShape(14.dp),
-    modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp)),
+    modifier =
+      Modifier.fillMaxWidth()
+        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+        .clip(RoundedCornerShape(14.dp))
+        .clickable(enabled = file.status == IncomingStatus.DONE && file.uri != null) { onOpen(file) },
   ) {
     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -963,7 +1022,7 @@ private fun IncomingRow(file: IncomingFile) {
         }
         IncomingStatus.DONE ->
           Text(
-            "Saved to Downloads/Encodal • ${formatFileSize(file.totalBytes).ifEmpty { "0 B" }}",
+            "Tap to open • ${formatFileSize(file.totalBytes).ifEmpty { "0 B" }}",
             style = MaterialTheme.typography.labelSmall,
             color = MintAccent,
           )
@@ -980,7 +1039,7 @@ private fun speedLabel(bytesPerSecond: Long): String =
 
 /** SHAREit-style hero: gradient banner with two big round Send / Receive buttons and a History chip. */
 @Composable
-private fun ShareHero(state: TransferUiState, viewModel: TransferViewModel) {
+private fun ShareHero(state: TransferUiState, viewModel: TransferViewModel, onSend: () -> Unit, onReceive: () -> Unit) {
   Surface(
     shape = RoundedCornerShape(26.dp),
     color = Color.Transparent,
@@ -1018,12 +1077,8 @@ private fun ShareHero(state: TransferUiState, viewModel: TransferViewModel) {
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        HeroCircle("Send", Icons.Default.FileUpload, state.mode == TransferMode.SEND, "transfer_mode_send") {
-          viewModel.setMode(TransferMode.SEND)
-        }
-        HeroCircle("Receive", Icons.Default.FileDownload, state.mode == TransferMode.RECEIVE, "transfer_mode_receive") {
-          viewModel.setMode(TransferMode.RECEIVE)
-        }
+        HeroCircle("Send", Icons.Default.FileUpload, state.mode == TransferMode.SEND, "transfer_mode_send", onSend)
+        HeroCircle("Receive", Icons.Default.FileDownload, state.mode == TransferMode.RECEIVE, "transfer_mode_receive", onReceive)
       }
       Surface(
         color = Color.White.copy(alpha = if (state.mode == TransferMode.HISTORY) 0.35f else 0.16f),
@@ -1073,5 +1128,20 @@ private fun HeroCircle(label: String, icon: androidx.compose.ui.graphics.vector.
       style = MaterialTheme.typography.titleSmall,
       modifier = Modifier.padding(top = 8.dp),
     )
+  }
+}
+
+
+/** Fallback for apk / documents / archives: let Android's viewer for that type open the saved file. */
+private fun openReceivedExternally(context: android.content.Context, file: IncomingFile) {
+  val uri = file.uri?.let(android.net.Uri::parse) ?: return
+  val intent =
+    android.content.Intent(android.content.Intent.ACTION_VIEW)
+      .setDataAndType(uri, file.mimeType)
+      .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+  try {
+    context.startActivity(intent)
+  } catch (e: Exception) {
+    android.widget.Toast.makeText(context, "No app can open this file", android.widget.Toast.LENGTH_SHORT).show()
   }
 }

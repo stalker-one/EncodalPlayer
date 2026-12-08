@@ -151,6 +151,7 @@ fun PlayerScreen(
   onPickExternalSubtitle: () -> Unit,
   onSubtitleSizeChange: (Float) -> Unit,
   onBack: () -> Unit,
+  onMoreActions: (com.example.data.local.MediaEntryEntity) -> Unit = {},
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val player by viewModel.playerFlow.collectAsStateWithLifecycle()
@@ -523,6 +524,7 @@ fun PlayerScreen(
         uiState = uiState,
         activity = activity,
         onBack = onBack,
+        onMoreActions = { uiState.currentEntry?.let(onMoreActions) },
         isScrubbing = isScrubbing,
         scrubPositionMs = scrubPositionMs,
         onScrub = {
@@ -717,6 +719,7 @@ private fun PlayerHud(
   uiState: com.example.ui.viewmodel.PlayerUiState,
   activity: Activity?,
   onBack: () -> Unit,
+  onMoreActions: () -> Unit,
   isScrubbing: Boolean,
   scrubPositionMs: Long,
   onScrub: (Long) -> Unit,
@@ -817,6 +820,11 @@ private fun PlayerHud(
                   )
                 }
               },
+            )
+            DropdownMenuItem(
+              text = { Text("File actions (rename, move, delete…)") },
+              leadingIcon = { Icon(Icons.Default.MoreVert, null) },
+              onClick = { toolsMenu = false; onMoreActions() },
             )
             DropdownMenuItem(
               text = { Text("Stream & Codec Info") },
