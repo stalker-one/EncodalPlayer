@@ -98,6 +98,7 @@ fun MusicPlayerScreen(
   onBack: () -> Unit,
   onShare: (MediaEntryEntity) -> Unit,
   onToggleFavorite: (MediaEntryEntity) -> Unit,
+  onMoreActions: (MediaEntryEntity) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val ui by viewModel.uiState.collectAsStateWithLifecycle()
@@ -183,6 +184,13 @@ fun MusicPlayerScreen(
             onClick = {
               menuOpen = false
               sheet = MusicSheet.SLEEP
+            },
+          )
+          DropdownMenuItem(
+            text = { Text("File actions") },
+            onClick = {
+              menuOpen = false
+              entry?.let(onMoreActions)
             },
           )
           DropdownMenuItem(

@@ -1024,6 +1024,34 @@ private fun EncodalAppShell(
               viewModel = transferViewModel,
               onBack = null,
               onOpenPicker = { navController.navigate(TransferPickRoute) },
+              onOpenReceived = { f ->
+                val u = f.uri
+                when {
+                  u == null -> false
+                  f.mimeType.startsWith("video/") -> {
+                    navController.navigate(PlayerRoute(directUri = u, title = f.name))
+                    true
+                  }
+                  f.mimeType.startsWith("audio/") -> {
+                    com.example.util.PendingQueue.siblings = emptyList()
+                    navController.navigate(PlayerRoute(directUri = u, title = f.name, audio = true))
+                    true
+                  }
+                  f.mimeType.startsWith("image/") -> {
+                    mediaForImageViewer =
+                      MediaEntryEntity(
+                        uri = u,
+                        title = f.name,
+                        folderName = "Encodal",
+                        mimeType = f.mimeType,
+                        isImage = true,
+                        fileSizeBytes = f.totalBytes,
+                      )
+                    true
+                  }
+                  else -> false
+                }
+              },
             )
           }
 
@@ -1061,6 +1089,7 @@ private fun EncodalAppShell(
                 onBack = { navController.popBackStack() },
                 onShare = { e -> MediaFileOps.share(context, e.uri, e.title, e.mimeType) },
                 onToggleFavorite = { e -> libraryViewModel.toggleFavorite(e) },
+                onMoreActions = { e -> trackMenuTarget = mediaTargetOf(e) },
               )
             } else {
               PlayerScreen(
@@ -1072,6 +1101,7 @@ private fun EncodalAppShell(
                 },
                 onSubtitleSizeChange = { libraryViewModel.setSubtitleFontSize(it) },
                 onBack = { navController.popBackStack() },
+                onMoreActions = { e -> trackMenuTarget = mediaTargetOf(e) },
               )
             }
           }
@@ -1142,6 +1172,7 @@ private fun EncodalAppShell(
           if (stored != null) libraryViewModel.toggleFavorite(stored)
         },
         onShowInfo = { img -> mediaForInfo = libraryState.allItems.firstOrNull { it.uri == img.uri } ?: img },
+        onMore = { img -> trackMenuTarget = mediaTargetOf(img) },
         onDismiss = { mediaForImageViewer = null },
       )
     }

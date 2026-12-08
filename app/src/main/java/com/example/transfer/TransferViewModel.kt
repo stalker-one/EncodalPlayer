@@ -33,6 +33,8 @@ data class IncomingFile(
   val receivedBytes: Long = 0L,
   val status: IncomingStatus = IncomingStatus.RECEIVING,
   val error: String? = null,
+  val uri: String? = null,
+  val mimeType: String = "application/octet-stream",
 )
 
 data class TransferUiState(
@@ -62,6 +64,8 @@ data class TransferUiState(
   // Shared
   val speedBytesPerSecond: Long = 0L,
   val message: String? = null,
+  /** Result of the last finished transfer, e.g. "Sent 3 files • 120 MB • 0:42 • 2.9 MB/s". */
+  val summary: String? = null,
   val deviceName: String = "",
   val history: List<HistoryEntry> = emptyList(),
   /** Set when the screen should open the file picker (e.g. after tapping a nearby device). */
@@ -111,11 +115,31 @@ class TransferViewModel(private val app: Application) : ViewModel() {
   private var scanJob: Job? = null
   private var speedJob: Job? = null
   private val bytesCounter = AtomicLong(0L)
+  private var recvSessionStart = 0L
+  private var recvSessionBytes = 0L
+  private var recvLastDone = 0L
+
+  private fun summaryText(verb: String, files: Int, bytes: Long, elapsedMs: Long): String {
+    val secs = (elapsedMs / 1000.0).coerceAtLeast(0.001)
+    val total = elapsedMs / 1000
+    val time = if (total >= 3600) "%d:%02d:%02d".format(total / 3600, (total % 3600) / 60, total % 60)
+      else "%d:%02d".format(total / 60, total % 60)
+    val speed = bytes / secs / (1024.0 * 1024.0)
+    val size = android.text.format.Formatter.formatShortFileSize(app, bytes)
+    return "$verb $files file${if (files == 1) "" else "s"} • $size • took $time (${"%.1f".format(java.util.Locale.US, speed)} MB/s avg)"
+  }
 
   private val receiveListener =
     object : FileReceiver.Listener {
       override fun onFileStarted(id: Long, name: String, totalBytes: Long, senderHost: String) {
         receiveMeta[id] = senderHost to System.currentTimeMillis()
+        val now = System.currentTimeMillis()
+        val idle = _state.value.incoming.none { it.status == IncomingStatus.RECEIVING }
+        if (recvSessionStart == 0L || (idle && now - recvLastDone > 5_000L)) {
+          recvSessionStart = now
+          recvSessionBytes = 0L
+          _state.update { it.copy(summary = null) }
+        }
         _state.update { it.copy(incoming = it.incoming + IncomingFile(id, name, totalBytes)) }
         viewModelScope.launch { ensureSpeedTicker() }
       }
@@ -134,13 +158,33 @@ class TransferViewModel(private val app: Application) : ViewModel() {
 
       override fun onFileCompleted(id: Long, savedUri: Uri?) {
         logIncoming(id, success = true)
+        recvLastDone = System.currentTimeMillis()
         _state.update { state ->
+          val updated =
+            state.incoming.map {
+              if (it.id == id) {
+                val ext = it.name.substringAfterLast('.', "").lowercase()
+                val mime =
+                  android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+                    ?: "application/octet-stream"
+                it.copy(
+                  receivedBytes = it.totalBytes,
+                  status = IncomingStatus.DONE,
+                  uri = savedUri?.toString(),
+                  mimeType = mime,
+                )
+              } else it
+            }
+          val finished = updated.firstOrNull { it.id == id }
+          if (finished != null) recvSessionBytes += finished.totalBytes
+          val allDone = updated.none { it.status == IncomingStatus.RECEIVING }
+          val doneCount = updated.count { it.status == IncomingStatus.DONE }
           state.copy(
-            incoming =
-              state.incoming.map {
-                if (it.id == id) it.copy(receivedBytes = it.totalBytes, status = IncomingStatus.DONE)
-                else it
-              }
+            incoming = updated,
+            summary =
+              if (allDone && recvSessionStart > 0L)
+                summaryText("Received", doneCount, recvSessionBytes, System.currentTimeMillis() - recvSessionStart)
+              else state.summary,
           )
         }
       }
@@ -181,7 +225,7 @@ class TransferViewModel(private val app: Application) : ViewModel() {
   }
 
   fun clearMessage() {
-    _state.update { it.copy(message = null) }
+    _state.update { it.copy(message = null, summary = null) }
   }
 
   fun reportMessage(text: String) {
@@ -402,6 +446,7 @@ class TransferViewModel(private val app: Application) : ViewModel() {
             sentBytes = 0L,
             totalBytes = files.sumOf { f -> f.sizeBytes } * targets.size,
             message = null,
+            summary = null,
           )
         }
         ensureSpeedTicker()
@@ -454,10 +499,16 @@ class TransferViewModel(private val app: Application) : ViewModel() {
               .awaitAll()
           }
           val ok = targets.size - failures
+          val elapsed = System.currentTimeMillis() - startedAt
           _state.update {
             it.copy(
               sending = false,
               sendPaused = false,
+              summary =
+                if (ok > 0) summaryText(
+                  if (targets.size > 1) "Sent to $ok device${if (ok == 1) "" else "s"}:" else "Sent",
+                  files.size, files.sumOf { f -> f.sizeBytes } * ok, elapsed,
+                ) else null,
               selectedFiles = if (failures == 0) emptyList() else it.selectedFiles,
               message =
                 when {

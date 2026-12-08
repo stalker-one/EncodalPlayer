@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Icon
@@ -61,6 +62,7 @@ fun ImageViewerDialog(
   siblings: List<MediaEntryEntity> = listOf(entry),
   onToggleFavorite: (MediaEntryEntity) -> Unit,
   onShowInfo: (MediaEntryEntity) -> Unit,
+  onMore: (MediaEntryEntity) -> Unit = {},
   onDismiss: () -> Unit,
 ) {
   val pages = remember(entry.uri, siblings) { if (siblings.any { it.uri == entry.uri }) siblings else listOf(entry) }
@@ -139,6 +141,9 @@ fun ImageViewerDialog(
             }
             IconButton(onClick = { onShowInfo(current) }) {
               Icon(Icons.Default.Info, contentDescription = "Details", tint = Color.White)
+            }
+            IconButton(onClick = { onMore(current) }) {
+              Icon(Icons.Default.MoreVert, contentDescription = "More", tint = Color.White)
             }
           }
         }
