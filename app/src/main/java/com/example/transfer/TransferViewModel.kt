@@ -12,6 +12,8 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +46,10 @@ data class TransferUiState(
   val peers: List<Peer> = emptyList(),
   val scanning: Boolean = false,
   val selectedPeer: Peer? = null,
+  /** "host:port" keys of every device ticked for group sending. */
+  val selectedPeerKeys: Set<String> = emptySet(),
+  val sendPaused: Boolean = false,
+  val receivePaused: Boolean = false,
   val manualAddress: String = "",
   val pinInput: String = "",
   val selectedFiles: List<SendItem> = emptyList(),
@@ -63,7 +69,7 @@ class TransferViewModel(private val app: Application) : ViewModel() {
   private val _state = MutableStateFlow(TransferUiState())
   val uiState: StateFlow<TransferUiState> = _state.asStateFlow()
 
-  private val sender = FileSender(app)
+  private var senders: List<FileSender> = emptyList()
   private val historyStore = TransferHistoryStore(app)
   private val receiveMeta = ConcurrentHashMap<Long, Pair<String, Long>>() // id -> (sender host, start ms)
   /** Start sending as soon as files are picked (set when a device was chosen before any files). */
@@ -218,7 +224,7 @@ class TransferViewModel(private val app: Application) : ViewModel() {
   fun stopReceiving() {
     receiver?.stop()
     receiver = null
-    _state.update { it.copy(receiving = false, receiveAddress = null, pin = "") }
+    _state.update { it.copy(receiving = false, receivePaused = false, receiveAddress = null, pin = "") }
   }
 
   // ---- Sending ---------------------------------------------------------------------------------
@@ -303,6 +309,23 @@ class TransferViewModel(private val app: Application) : ViewModel() {
     _state.update { it.copy(pinInput = value.filter(Char::isDigit).take(4)) }
   }
 
+  private data class SendTarget(val host: String, val port: Int, val name: String, val pin: String)
+
+  fun togglePeerSelected(peer: Peer) {
+    if (_state.value.sending) return
+    _state.update { st ->
+      val key = "${peer.host}:${peer.port}"
+      val keys = if (key in st.selectedPeerKeys) st.selectedPeerKeys - key else st.selectedPeerKeys + key
+      val single = st.peers.firstOrNull { "${it.host}:${it.port}" in keys }.takeIf { keys.size == 1 }
+      st.copy(
+        selectedPeerKeys = keys,
+        selectedPeer = single,
+        manualAddress = "",
+        pinInput = single?.pin?.filter(Char::isDigit)?.take(4) ?: st.pinInput,
+      )
+    }
+  }
+
   fun startSending() {
     val state = _state.value
     if (state.sending) return
@@ -310,82 +333,147 @@ class TransferViewModel(private val app: Application) : ViewModel() {
       _state.update { it.copy(message = "Pick at least one file first") }
       return
     }
-    val target = resolveTarget(state)
-    if (target == null) {
-      _state.update { it.copy(message = "Choose a nearby device or enter its address") }
-      return
-    }
-    if (state.pinInput.length != 4) {
-      _state.update { it.copy(message = "Enter the 4-digit PIN shown on the receiving device") }
+    val targets: List<SendTarget> =
+      if (state.selectedPeerKeys.size >= 2) {
+        state.peers
+          .filter { "${it.host}:${it.port}" in state.selectedPeerKeys }
+          .map { SendTarget(it.host, it.port, it.name, it.pin.filter(Char::isDigit).take(4)) }
+      } else {
+        val target = resolveTarget(state)
+        if (target == null) {
+          _state.update { it.copy(message = "Choose a nearby device or enter its address") }
+          return
+        }
+        if (state.pinInput.length != 4) {
+          _state.update { it.copy(message = "Enter the 4-digit PIN shown on the receiving device") }
+          return
+        }
+        listOf(
+          SendTarget(
+            target.first,
+            target.second,
+            state.selectedPeer?.name ?: nameForHost(target.first),
+            state.pinInput,
+          )
+        )
+      }
+    if (targets.isEmpty() || targets.any { it.pin.length != 4 }) {
+      _state.update { it.copy(message = "Selected devices are not ready. Tap Scan and try again") }
       return
     }
     val files = state.selectedFiles
-    val pin = state.pinInput
-    val deviceName = state.selectedPeer?.name ?: nameForHost(target.first)
     val startedAt = System.currentTimeMillis()
-    val done = ConcurrentHashMap.newKeySet<Uri>()
+    val active = targets.map { FileSender(app) }
+    senders = active
     sendJob =
       viewModelScope.launch {
         bytesCounter.set(0L)
         _state.update {
           it.copy(
             sending = true,
+            sendPaused = false,
             sentBytes = 0L,
-            totalBytes = files.sumOf { f -> f.sizeBytes },
+            totalBytes = files.sumOf { f -> f.sizeBytes } * targets.size,
             message = null,
           )
         }
         ensureSpeedTicker()
+        var failures = 0
+        var lastError: String? = null
         try {
-          sender.send(
-            target.first,
-            target.second,
-            pin,
-            files,
-            onItemDone = { item ->
-              done.add(item.uri)
-              val seconds = ((System.currentTimeMillis() - startedAt) / 1000.0).coerceAtLeast(0.001)
-              record(
-                HistoryEntry(
-                  deviceName, target.first, HistoryDirection.SENT, item.name, item.sizeBytes,
-                  System.currentTimeMillis(), true, (bytesCounter.get() / seconds).toLong(),
-                )
-              )
-            },
-          ) { delta ->
-            bytesCounter.addAndGet(delta)
-            _state.update { it.copy(sentBytes = it.sentBytes + delta) }
+          kotlinx.coroutines.coroutineScope {
+            targets
+              .mapIndexed { index, target ->
+                async {
+                  val done = ConcurrentHashMap.newKeySet<Uri>()
+                  try {
+                    active[index].send(
+                      target.host,
+                      target.port,
+                      target.pin,
+                      files,
+                      onItemDone = { item ->
+                        done.add(item.uri)
+                        val seconds =
+                          ((System.currentTimeMillis() - startedAt) / 1000.0).coerceAtLeast(0.001)
+                        record(
+                          HistoryEntry(
+                            target.name, target.host, HistoryDirection.SENT, item.name,
+                            item.sizeBytes, System.currentTimeMillis(), true,
+                            (bytesCounter.get() / seconds / targets.size).toLong(),
+                          )
+                        )
+                      },
+                    ) { delta ->
+                      bytesCounter.addAndGet(delta)
+                      _state.update { it.copy(sentBytes = it.sentBytes + delta) }
+                    }
+                  } catch (e: CancellationException) {
+                    throw e
+                  } catch (e: Exception) {
+                    failures++
+                    lastError = e.message
+                    files.filter { it.uri !in done }.forEach { item ->
+                      record(
+                        HistoryEntry(
+                          target.name, target.host, HistoryDirection.SENT, item.name,
+                          item.sizeBytes, System.currentTimeMillis(), false, 0L,
+                        )
+                      )
+                    }
+                  }
+                }
+              }
+              .awaitAll()
           }
+          val ok = targets.size - failures
           _state.update {
             it.copy(
               sending = false,
-              selectedFiles = emptyList(),
-              message = "Sent ${files.size} file${if (files.size == 1) "" else "s"}",
+              sendPaused = false,
+              selectedFiles = if (failures == 0) emptyList() else it.selectedFiles,
+              message =
+                when {
+                  failures == 0 && targets.size == 1 ->
+                    "Sent ${files.size} file${if (files.size == 1) "" else "s"}"
+                  failures == 0 -> "Sent to ${targets.size} devices"
+                  ok == 0 -> lastError ?: "Transfer failed"
+                  else -> "Sent to $ok of ${targets.size} devices"
+                },
             )
           }
         } catch (e: CancellationException) {
-          sender.cancel()
-          _state.update { it.copy(sending = false) }
+          active.forEach { it.cancel() }
+          _state.update { it.copy(sending = false, sendPaused = false) }
           throw e
-        } catch (e: Exception) {
-          // Files that did not finish are logged as failed so the history shows what went wrong.
-          files.filter { it.uri !in done }.forEach { item ->
-            record(
-              HistoryEntry(
-                deviceName, target.first, HistoryDirection.SENT, item.name, item.sizeBytes,
-                System.currentTimeMillis(), false, 0L,
-              )
-            )
-          }
-          _state.update { it.copy(sending = false, message = e.message ?: "Transfer failed") }
         }
       }
   }
 
   fun cancelSending() {
-    sender.cancel()
+    senders.forEach { it.cancel() }
     sendJob?.cancel()
-    _state.update { it.copy(sending = false, message = "Transfer cancelled") }
+    _state.update { it.copy(sending = false, sendPaused = false, message = "Transfer cancelled") }
+  }
+
+  fun pauseSending() {
+    senders.forEach { it.paused = true }
+    _state.update { it.copy(sendPaused = true) }
+  }
+
+  fun resumeSending() {
+    senders.forEach { it.paused = false }
+    _state.update { it.copy(sendPaused = false) }
+  }
+
+  fun pauseReceiving() {
+    receiver?.paused = true
+    _state.update { it.copy(receivePaused = true) }
+  }
+
+  fun resumeReceiving() {
+    receiver?.paused = false
+    _state.update { it.copy(receivePaused = false) }
   }
 
   private fun resolveTarget(state: TransferUiState): Pair<String, Int>? {
@@ -427,7 +515,7 @@ class TransferViewModel(private val app: Application) : ViewModel() {
   override fun onCleared() {
     receiver?.stop()
     receiver = null
-    sender.cancel()
+    senders.forEach { it.cancel() }
     super.onCleared()
   }
 

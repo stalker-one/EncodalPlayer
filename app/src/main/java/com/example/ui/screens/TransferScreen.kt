@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.ClipData
@@ -203,7 +207,7 @@ fun TransferScreen(
     }
 
     if (state.sending || state.incoming.any { it.status == IncomingStatus.RECEIVING }) {
-      item { SpeedCard(state) }
+      item { SpeedCard(state, viewModel) }
     }
 
     when (state.mode) {
@@ -259,7 +263,7 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SpeedCard(state: TransferUiState) {
+private fun SpeedCard(state: TransferUiState, viewModel: TransferViewModel) {
   Surface(
     color = MintAccent.copy(alpha = 0.12f),
     shape = RoundedCornerShape(16.dp),
@@ -269,7 +273,7 @@ private fun SpeedCard(state: TransferUiState) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(Icons.Default.Wifi, contentDescription = null, tint = MintAccent)
         Text(
-          speedLabel(state.speedBytesPerSecond),
+          (if ((state.sending && state.sendPaused) || (!state.sending && state.receivePaused)) "Paused" else speedLabel(state.speedBytesPerSecond)),
           style = MaterialTheme.typography.titleLarge,
           fontWeight = FontWeight.ExtraBold,
           color = MintAccent,
@@ -290,6 +294,31 @@ private fun SpeedCard(state: TransferUiState) {
           style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+      }
+      val paused = if (state.sending) state.sendPaused else state.receivePaused
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Button(
+          onClick = {
+            if (state.sending) {
+              if (state.sendPaused) viewModel.resumeSending() else viewModel.pauseSending()
+            } else {
+              if (state.receivePaused) viewModel.resumeReceiving() else viewModel.pauseReceiving()
+            }
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = MintAccent, contentColor = ObsidianBg),
+          modifier = Modifier.weight(1f).testTag("transfer_pause_btn"),
+        ) {
+          Icon(
+            if (paused) Icons.Default.PlayArrow else Icons.Default.Pause,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(Modifier.width(6.dp))
+          Text(if (paused) "Resume" else "Pause", fontWeight = FontWeight.Bold)
+        }
+        if (state.sending) {
+          OutlinedButton(onClick = viewModel::cancelSending, modifier = Modifier.weight(1f)) { Text("Cancel") }
+        }
       }
     }
   }
@@ -352,8 +381,25 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sendSection(
           Icon(Icons.Default.Refresh, contentDescription = "Scan nearby")
         }
       }
-      state.peers.forEach { peer ->
-        PeerRow(peer, selected = state.selectedPeer == peer, enabled = !state.sending) { viewModel.onPeerTapped(peer) }
+      if (state.peers.isNotEmpty()) {
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+          state.peers.forEach { peer ->
+            PeerBubble(
+              peer = peer,
+              selected = "${peer.host}:${peer.port}" in state.selectedPeerKeys || state.selectedPeer == peer,
+              enabled = !state.sending,
+            ) { viewModel.togglePeerSelected(peer) }
+          }
+        }
+        Text(
+          if (state.selectedPeerKeys.size > 1) "Group send: ${state.selectedPeerKeys.size} devices selected"
+          else "Tap devices to select. Pick several to share with a group at once.",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
       }
       Button(
         onClick = onScanQr,
@@ -406,7 +452,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sendSection(
         colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
         modifier = Modifier.fillMaxWidth().testTag("transfer_send_btn"),
       ) {
-        Text("Send ${state.selectedFiles.size.takeIf { it > 0 }?.let { "$it file${if (it == 1) "" else "s"}" } ?: "files"}", fontWeight = FontWeight.Bold)
+        val fileLabel = state.selectedFiles.size.takeIf { it > 0 }?.let { "$it file${if (it == 1) "" else "s"}" } ?: "files"
+        val groupLabel = if (state.selectedPeerKeys.size > 1) " to ${state.selectedPeerKeys.size} devices" else ""
+        Text("Send $fileLabel$groupLabel", fontWeight = FontWeight.Bold)
       }
     }
   }
@@ -451,6 +499,42 @@ private fun SelectedFileRow(file: SendItem, enabled: Boolean, onRemove: () -> Un
       }
       IconButton(onClick = onRemove, enabled = enabled) { Icon(Icons.Default.Close, contentDescription = "Remove") }
     }
+  }
+}
+
+@Composable
+private fun PeerBubble(peer: Peer, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    modifier = Modifier.width(76.dp).clip(RoundedCornerShape(14.dp)).clickable(enabled = enabled, onClick = onClick).padding(4.dp),
+  ) {
+    Box(contentAlignment = Alignment.BottomEnd) {
+      Box(
+        modifier =
+          Modifier.size(60.dp)
+            .clip(CircleShape)
+            .background(if (selected) ElectricCyan.copy(alpha = 0.28f) else MaterialTheme.colorScheme.surfaceContainerHighest)
+            .border(2.dp, if (selected) ElectricCyan else Color.Transparent, CircleShape),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(28.dp))
+      }
+      if (selected) {
+        Box(
+          modifier = Modifier.size(20.dp).clip(CircleShape).background(ElectricCyan),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(Icons.Default.Check, contentDescription = "Selected", tint = ObsidianBg, modifier = Modifier.size(14.dp))
+        }
+      }
+    }
+    Text(
+      peer.name,
+      style = MaterialTheme.typography.labelMedium,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.padding(top = 4.dp),
+    )
   }
 }
 

@@ -55,6 +55,9 @@ class FileReceiver(
     val remaining = AtomicLong(total)
   }
 
+  /** While true incoming data is not read, so TCP back-pressure pauses the sender too. */
+  @Volatile var paused = false
+
   private val running = AtomicBoolean(false)
   private val executor = Executors.newCachedThreadPool()
   private val sinks = HashMap<Long, Sink>()
@@ -175,6 +178,7 @@ class FileReceiver(
       var position = header.offset
       var remaining = header.length
       while (remaining > 0) {
+        while (paused && running.get()) Thread.sleep(80)
         buffer.clear()
         if (remaining < buffer.capacity()) buffer.limit(remaining.toInt())
         val read = client.read(buffer)
