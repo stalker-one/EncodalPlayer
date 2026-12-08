@@ -737,13 +737,13 @@ private fun PlayerHud(
         .align(Alignment.TopCenter)
         .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent)))
         .windowInsetsPadding(WindowInsets.safeDrawing)
-        .padding(horizontal = 8.dp, vertical = 6.dp),
+        .padding(horizontal = 4.dp, vertical = 6.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      IconButton(onClick = onBack, modifier = Modifier.testTag("player_back_btn")) {
+      IconButton(onClick = onBack, modifier = Modifier.size(40.dp).testTag("player_back_btn")) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.cd_back), tint = HudCyan)
       }
-      Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+      Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
         Text(
           uiState.currentEntry?.title ?: "Encodal Player",
           style = MaterialTheme.typography.titleMedium,
@@ -761,7 +761,7 @@ private fun PlayerHud(
         }
       }
       Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { onOpenSheet(ActiveSheet.SUBTITLES) }, modifier = Modifier.testTag("player_subtitles_btn")) {
+        IconButton(onClick = { onOpenSheet(ActiveSheet.SUBTITLES) }, modifier = Modifier.size(36.dp).testTag("player_subtitles_btn")) {
           Icon(Icons.Default.ClosedCaption, "Subtitles", tint = if (uiState.subtitlesEnabled) HudCyan else Color.White)
         }
         Box {
@@ -769,7 +769,7 @@ private fun PlayerHud(
             uiState.decoderBadge,
             style = MaterialTheme.typography.labelSmall,
             color = HudCyan,
-            modifier = Modifier.padding(horizontal = 2.dp)
+            modifier = Modifier.padding(horizontal = 1.dp)
               .border(1.dp, HudCyan, RoundedCornerShape(4.dp))
               .clip(RoundedCornerShape(4.dp))
               .clickable { decoderMenu = true }
@@ -785,14 +785,14 @@ private fun PlayerHud(
             }
           }
         }
-        IconButton(onClick = { shareCurrent(context, uiState.currentEntry) }) {
+        IconButton(onClick = { shareCurrent(context, uiState.currentEntry) }, modifier = Modifier.size(36.dp)) {
           Icon(Icons.Default.Share, "Share", tint = HudCyan)
         }
-        IconButton(onClick = onMoreActions, modifier = Modifier.testTag("player_actions_btn")) {
+        IconButton(onClick = onMoreActions, modifier = Modifier.size(36.dp).testTag("player_actions_btn")) {
           Icon(Icons.Default.MoreVert, "More actions", tint = HudCyan)
         }
         Box {
-          IconButton(onClick = { toolsMenu = true }, modifier = Modifier.testTag("player_more_btn")) {
+          IconButton(onClick = { toolsMenu = true }, modifier = Modifier.size(36.dp).testTag("player_more_btn")) {
             Icon(Icons.Default.Settings, "Tools", tint = HudCyan)
           }
           DropdownMenu(expanded = toolsMenu, onDismissRequest = { toolsMenu = false }) {
