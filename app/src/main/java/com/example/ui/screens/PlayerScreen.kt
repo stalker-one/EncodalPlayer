@@ -907,6 +907,12 @@ private fun PlayerHud(
             if (uiState.repeatMode != Player.REPEAT_MODE_OFF) HudCyan else Color.White,
             "mx_repeat_btn",
           ) { viewModel.cycleRepeatMode() }
+          HudIcon(
+            Icons.Default.Headphones,
+            "Background audio",
+            if (uiState.backgroundPlayEnabled) HudCyan else Color.White,
+            "mx_bg_audio_btn",
+          ) { viewModel.toggleBackgroundPlay() }
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) {
             Text(
               "PIP",

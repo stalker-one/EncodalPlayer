@@ -114,6 +114,7 @@ fun SettingsScreen(
   onVolumeGestureChange: (Boolean) -> Unit,
   onSeekGestureChange: (Boolean) -> Unit,
   onBackgroundPlayChange: (Boolean) -> Unit,
+  onShowImagesChange: (Boolean) -> Unit,
   onAutoPlayNextChange: (Boolean) -> Unit,
   onSubtitleFontSizeChange: (Float) -> Unit,
   onDecoderModeChange: (DecoderMode) -> Unit,
@@ -390,6 +391,7 @@ fun SettingsScreen(
           SettingsSwitchRow("Resume From Last Position", "", settings.resumePlayback, onResumePlaybackChange)
           SettingsSwitchRow("Auto-Play Next in Queue", "", settings.autoPlayNext, onAutoPlayNextChange)
           SettingsSwitchRow("Background Audio Playback", "", settings.backgroundPlayEnabled, onBackgroundPlayChange)
+          SettingsSwitchRow("Show images", "Off: only videos and audio are listed", settings.showImages, onShowImagesChange)
 
           Row(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),

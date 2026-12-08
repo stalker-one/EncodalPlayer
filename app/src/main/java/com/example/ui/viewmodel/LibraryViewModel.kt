@@ -1,5 +1,7 @@
 package com.example.ui.viewmodel
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -153,7 +155,12 @@ class LibraryViewModel(
     }
 
   private val processedLibrary =
-    combine(repository.allMedia, filterCore) { allItems, core ->
+    combine(
+      repository.allMedia,
+      filterCore,
+      preferences.settingsFlow.map { it.showImages }.distinctUntilChanged(),
+    ) { rawItems, core, showImages ->
+      val allItems = if (showImages) rawItems else rawItems.filter { !it.isImage }
       val folderGroups =
         allItems
           .groupBy { it.folderName }
@@ -478,6 +485,10 @@ class LibraryViewModel(
 
   fun setSeekGesture(enabled: Boolean) {
     viewModelScope.launch { preferences.setSeekGesture(enabled) }
+  }
+
+  fun setShowImages(enabled: Boolean) {
+    viewModelScope.launch { preferences.setShowImages(enabled) }
   }
 
   fun setBackgroundPlay(enabled: Boolean) {

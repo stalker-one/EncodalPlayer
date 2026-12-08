@@ -61,6 +61,11 @@ class MediaStoreViewModel(
   private val selectedFolderBucketId = MutableStateFlow<String?>(null)
   private val filter = MutableStateFlow(MediaStoreFilter.ALL)
   private val searchQuery = MutableStateFlow("")
+  private val showImages = MutableStateFlow(false)
+
+  fun setShowImages(show: Boolean) {
+    showImages.value = show
+  }
 
   init {
     observeDeviceMediaStore()
@@ -85,14 +90,29 @@ class MediaStoreViewModel(
   }
 
   val uiState: StateFlow<MediaStoreUiState> =
-    combine(loadState, selectedFolderBucketId, filter, searchQuery) {
+    combine(loadState, selectedFolderBucketId, filter, searchQuery, showImages) {
         currentLoadState,
         bucketId,
         currentFilter,
-        query ->
+        query,
+        withImages ->
         val rawFolders =
           when (currentLoadState) {
-            is MediaStoreLoadState.Success -> currentLoadState.folders
+            is MediaStoreLoadState.Success ->
+              if (withImages) {
+                currentLoadState.folders
+              } else {
+                currentLoadState.folders.mapNotNull { folder ->
+                  val files = folder.allFiles.filter { it.type != MediaStoreItemType.IMAGE }
+                  if (files.isEmpty()) null
+                  else
+                    folder.copy(
+                      images = emptyList(),
+                      allFiles = files,
+                      totalSizeBytes = files.sumOf { it.sizeBytes.coerceAtLeast(0L) },
+                    )
+                }
+              }
             MediaStoreLoadState.Loading,
             is MediaStoreLoadState.Error -> emptyList()
           }

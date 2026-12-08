@@ -315,6 +315,9 @@ private fun EncodalAppShell(
 
   val libraryState by libraryViewModel.uiState.collectAsStateWithLifecycle()
   val mediaStoreState by mediaStoreViewModel.uiState.collectAsStateWithLifecycle()
+  androidx.compose.runtime.LaunchedEffect(libraryState.settings.showImages) {
+    mediaStoreViewModel.setShowImages(libraryState.settings.showImages)
+  }
   val updateState by libraryViewModel.updateState.collectAsStateWithLifecycle()
   val deviceAudioFiles = remember(mediaStoreState.folders) {
     mediaStoreState.folders.flatMap { it.audioFiles }.distinctBy { it.id }
@@ -984,6 +987,7 @@ private fun EncodalAppShell(
               onVolumeGestureChange = { libraryViewModel.setVolumeGesture(it) },
               onSeekGestureChange = { libraryViewModel.setSeekGesture(it) },
               onBackgroundPlayChange = { libraryViewModel.setBackgroundPlay(it) },
+              onShowImagesChange = { libraryViewModel.setShowImages(it) },
               onAutoPlayNextChange = { libraryViewModel.setAutoPlayNext(it) },
               onSubtitleFontSizeChange = { libraryViewModel.setSubtitleFontSize(it) },
               onDecoderModeChange = { libraryViewModel.setDecoderMode(it) },
@@ -1118,11 +1122,26 @@ private fun EncodalAppShell(
     }
 
     mediaForImageViewer?.let { entry ->
-      val latest = libraryState.allItems.firstOrNull { it.id == entry.id } ?: entry
+      val siblings =
+        remember(entry.uri, libraryState.allItems, mediaStoreState.folders) {
+          val fromLibrary =
+            libraryState.allItems.filter { it.isImage && it.folderName == entry.folderName }
+          if (fromLibrary.any { it.uri == entry.uri }) {
+            fromLibrary
+          } else {
+            val folder =
+              mediaStoreState.folders.firstOrNull { f -> f.images.any { it.contentUri == entry.uri } }
+            folder?.images?.map { it.toMediaEntryEntity() } ?: listOf(entry)
+          }
+        }
       ImageViewerDialog(
-        entry = latest,
-        onToggleFavorite = { libraryViewModel.toggleFavorite(latest) },
-        onShowInfo = { mediaForInfo = latest },
+        entry = entry,
+        siblings = siblings,
+        onToggleFavorite = { img ->
+          val stored = libraryState.allItems.firstOrNull { it.uri == img.uri }
+          if (stored != null) libraryViewModel.toggleFavorite(stored)
+        },
+        onShowInfo = { img -> mediaForInfo = libraryState.allItems.firstOrNull { it.uri == img.uri } ?: img },
         onDismiss = { mediaForImageViewer = null },
       )
     }
