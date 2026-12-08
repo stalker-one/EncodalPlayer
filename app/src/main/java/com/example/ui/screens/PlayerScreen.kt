@@ -788,9 +788,6 @@ private fun PlayerHud(
         IconButton(onClick = { shareCurrent(context, uiState.currentEntry) }, modifier = Modifier.size(36.dp)) {
           Icon(Icons.Default.Share, "Share", tint = HudCyan)
         }
-        IconButton(onClick = onMoreActions, modifier = Modifier.size(36.dp).testTag("player_actions_btn")) {
-          Icon(Icons.Default.MoreVert, "More actions", tint = HudCyan)
-        }
         Box {
           IconButton(onClick = { toolsMenu = true }, modifier = Modifier.size(36.dp).testTag("player_more_btn")) {
             Icon(Icons.Default.Settings, "Tools", tint = HudCyan)
@@ -840,6 +837,9 @@ private fun PlayerHud(
               onClick = { toolsMenu = false; viewModel.toggleBackgroundPlay() },
             )
           }
+        }
+        IconButton(onClick = onMoreActions, modifier = Modifier.size(36.dp).testTag("player_actions_btn")) {
+          Icon(Icons.Default.MoreVert, "More actions", tint = HudCyan)
         }
       }
     }
