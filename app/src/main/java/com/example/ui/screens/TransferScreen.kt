@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
@@ -130,6 +131,26 @@ fun TransferScreen(
     rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
       viewModel.onFilesPicked(uris)
     }
+  var pendingTurbo by remember { mutableStateOf<(() -> Unit)?>(null) }
+  val turboPermissions =
+    remember {
+      if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(android.Manifest.permission.NEARBY_WIFI_DEVICES)
+      else arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+  val turboLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+      if (grants.values.all { it }) pendingTurbo?.invoke()
+      else viewModel.reportMessage("Turbo link needs the Nearby devices permission")
+      pendingTurbo = null
+    }
+  val withTurbo: (() -> Unit) -> Unit = { action ->
+    val ok =
+      turboPermissions.all {
+        androidx.core.content.ContextCompat.checkSelfPermission(context, it) ==
+          android.content.pm.PackageManager.PERMISSION_GRANTED
+      }
+    if (ok) action() else { pendingTurbo = action; turboLauncher.launch(turboPermissions) }
+  }
   val openFilePicker: () -> Unit = { onOpenPicker?.invoke() ?: systemPicker.launch(arrayOf("*/*")) }
 
   // Keep the screen awake while a transfer is running so Wi-Fi stays at full speed.
@@ -210,10 +231,11 @@ fun TransferScreen(
           viewModel,
           onScanQr = startScan,
           onBluetooth = { shareViaBluetooth(context, viewModel.selectedUris()) },
+          onTurbo = { withTurbo { viewModel.startTurboSearch() } },
         ) {
           openFilePicker()
         }
-      TransferMode.RECEIVE -> receiveSection(state, viewModel)
+      TransferMode.RECEIVE -> receiveSection(state, viewModel, onTurboHost = { withTurbo { viewModel.startTurboHost() } })
       TransferMode.HISTORY -> historySection(state, viewModel)
     }
   }
@@ -324,6 +346,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sendSection(
   viewModel: TransferViewModel,
   onScanQr: () -> Unit,
   onBluetooth: () -> Unit,
+  onTurbo: () -> Unit,
   onPickFiles: () -> Unit,
 ) {
   // 1. What to send: category tiles + chosen files
@@ -402,7 +425,25 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sendSection(
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           RoundAction("Rescan", Icons.Default.Refresh, !state.scanning && !state.sending, viewModel::scanForDevices)
           RoundAction("Scan QR", Icons.Default.QrCodeScanner, !state.sending, onScanQr)
+          RoundAction("Turbo", Icons.Default.Bolt, !state.sending, onTurbo)
           RoundAction("Bluetooth", Icons.Default.Bluetooth, state.selectedFiles.isNotEmpty() && !state.sending, onBluetooth)
+        }
+        if (state.turboStatus.isNotBlank() || state.turboPeers.isNotEmpty()) {
+          Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            Text(
+              "Turbo (Wi-Fi Direct): ${state.turboStatus}",
+              style = MaterialTheme.typography.labelMedium,
+              color = ElectricCyan,
+            )
+            if (!state.turboLinked) {
+              state.turboPeers.forEach { tp ->
+                OutlinedButton(
+                  onClick = { viewModel.connectTurbo(tp) },
+                  modifier = Modifier.fillMaxWidth(),
+                ) { Text("Connect to ${tp.name}") }
+              }
+            }
+          }
         }
         var manualOpen by rememberSaveable { mutableStateOf(false) }
         Row(
@@ -787,6 +828,7 @@ private fun HistoryDeviceCard(entries: List<HistoryEntry>, onClear: () -> Unit) 
 private fun androidx.compose.foundation.lazy.LazyListScope.receiveSection(
   state: TransferUiState,
   viewModel: TransferViewModel,
+  onTurboHost: () -> Unit,
 ) {
   item {
     Section(if (state.receiving) "Ready to receive" else "Receive files") {
@@ -860,6 +902,18 @@ private fun androidx.compose.foundation.lazy.LazyListScope.receiveSection(
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Button(
+          onClick = onTurboHost,
+          colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6), contentColor = Color.White),
+          modifier = Modifier.fillMaxWidth().testTag("transfer_turbo_host_btn"),
+        ) {
+          Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(Modifier.width(8.dp))
+          Text("Turbo link (Wi-Fi Direct) - fastest", fontWeight = FontWeight.Bold)
+        }
+        if (state.turboStatus.isNotBlank()) {
+          Text(state.turboStatus, style = MaterialTheme.typography.labelMedium, color = ElectricCyan)
+        }
         OutlinedButton(onClick = viewModel::stopReceiving, modifier = Modifier.fillMaxWidth()) { Text("Stop Receiving") }
       }
     }
