@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -709,6 +710,7 @@ private fun SeekBarRow(
 private val HudCyan = Color(0xFF22D3EE)
 private val HudViolet = Color(0xFF8B5CF6)
 
+@kotlin.OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun PlayerHud(
   viewModel: PlayerViewModel,
@@ -744,7 +746,8 @@ private fun PlayerHud(
           style = MaterialTheme.typography.titleMedium,
           color = Color.White,
           maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
+          overflow = TextOverflow.Clip,
+          modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
         )
         if (uiState.sleepTimerSecondsLeft > 0) {
           Text(
@@ -801,6 +804,19 @@ private fun PlayerHud(
               text = { Text("Audio Equalizer") },
               leadingIcon = { Icon(Icons.Default.GraphicEq, null) },
               onClick = { toolsMenu = false; onOpenSheet(ActiveSheet.EQUALIZER) },
+            )
+            DropdownMenuItem(
+              text = { Text("Cast to TV") },
+              leadingIcon = { Icon(Icons.Default.Cast, null) },
+              onClick = {
+                toolsMenu = false
+                runCatching {
+                  context.startActivity(
+                    android.content.Intent(android.provider.Settings.ACTION_CAST_SETTINGS)
+                      .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                  )
+                }
+              },
             )
             DropdownMenuItem(
               text = { Text("Stream & Codec Info") },
@@ -903,14 +919,6 @@ private fun PlayerHud(
                 .padding(horizontal = 6.dp, vertical = 3.dp)
                 .testTag("mx_pip_btn"),
             )
-          }
-          HudIcon(Icons.Default.Cast, "Cast", Color.White, "mx_cast_btn") {
-            runCatching {
-              context.startActivity(
-                android.content.Intent(android.provider.Settings.ACTION_CAST_SETTINGS)
-                  .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-              )
-            }
           }
           HudIcon(
             Icons.Default.Fullscreen,

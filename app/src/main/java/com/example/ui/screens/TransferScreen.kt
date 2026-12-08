@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.History
 import androidx.compose.foundation.horizontalScroll
@@ -321,23 +326,23 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sendSection(
   onBluetooth: () -> Unit,
   onPickFiles: () -> Unit,
 ) {
+  // 1. What to send: category tiles + chosen files
   item {
-    Section("1 · Choose files") {
-      Button(
-        onClick = onPickFiles,
-        enabled = !state.sending,
-        colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
-        modifier = Modifier.fillMaxWidth().testTag("transfer_pick_files_btn"),
-      ) {
-        Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("Select Files", fontWeight = FontWeight.Bold)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Text("What do you want to send?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        CategoryTile("Videos", Icons.Default.Movie, Color(0xFFEF4444), !state.sending, onPickFiles)
+        CategoryTile("Music", Icons.Default.MusicNote, Color(0xFF8B5CF6), !state.sending, onPickFiles)
+        CategoryTile("Photos", Icons.Default.Image, Color(0xFF10B981), !state.sending, onPickFiles)
+        CategoryTile("Files", Icons.Default.Folder, Color(0xFFF59E0B), !state.sending, onPickFiles)
       }
-      if (state.selectedFiles.isEmpty()) {
+      if (state.selectedFiles.isNotEmpty()) {
+        val total = state.selectedFiles.sumOf { it.sizeBytes }
         Text(
-          "Videos, music, photos or any other files. Large files are sent over several parallel streams for maximum speed.",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          "${state.selectedFiles.size} selected · ${formatFileSize(total).ifEmpty { "0 B" }}",
+          style = MaterialTheme.typography.labelLarge,
+          color = ElectricCyan,
+          fontWeight = FontWeight.Bold,
         )
       }
     }
@@ -349,83 +354,84 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sendSection(
     }
   }
 
+  // 2. Radar with nearby devices orbiting around this phone
   item {
-    Section("2 · Nearby devices") {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        RadarPulse(active = state.scanning)
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            if (state.scanning) "Looking for devices…" else if (state.peers.isEmpty()) "No devices found" else "Tap a device to send",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-          )
-          Text(
-            "Open Receive on the other device. The PIN is filled in automatically.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-        IconButton(onClick = viewModel::scanForDevices, enabled = !state.scanning && !state.sending) {
-          Icon(Icons.Default.Refresh, contentDescription = "Scan nearby")
-        }
-      }
-      if (state.peers.isNotEmpty()) {
-        Row(
-          modifier = Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-          state.peers.forEach { peer ->
-            PeerBubble(
-              peer = peer,
-              selected = "${peer.host}:${peer.port}" in state.selectedPeerKeys || state.selectedPeer == peer,
-              enabled = !state.sending,
-            ) { viewModel.togglePeerSelected(peer) }
+    Surface(
+      color = MaterialTheme.colorScheme.surfaceContainerLow,
+      shape = RoundedCornerShape(24.dp),
+      modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp)),
+    ) {
+      Column(
+        modifier = Modifier.padding(vertical = 16.dp, horizontal = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Text(
+          if (state.scanning) "Searching for nearby devices…"
+          else if (state.peers.isEmpty()) "No devices found"
+          else "Tap a device to select it",
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.SemiBold,
+        )
+        BigRadar(active = state.scanning || state.sending, modifier = Modifier.fillMaxWidth().height(300.dp)) {
+          val count = state.peers.size.coerceAtLeast(1)
+          state.peers.forEachIndexed { index, peer ->
+            val angle = (2.0 * Math.PI * index / count) - Math.PI / 2
+            val r = 108.0
+            Box(
+              Modifier.offset(
+                x = (kotlin.math.cos(angle) * r).dp,
+                y = (kotlin.math.sin(angle) * r).dp,
+              )
+            ) {
+              PeerBubble(
+                peer = peer,
+                selected = "${peer.host}:${peer.port}" in state.selectedPeerKeys || state.selectedPeer == peer,
+                enabled = !state.sending,
+              ) { viewModel.togglePeerSelected(peer) }
+            }
           }
         }
         Text(
           if (state.selectedPeerKeys.size > 1) "Group send: ${state.selectedPeerKeys.size} devices selected"
-          else "Tap devices to select. Pick several to share with a group at once.",
+          else "Open Receive on the other phone. Select several devices to share with a group.",
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
+          textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
-      }
-      Button(
-        onClick = onScanQr,
-        enabled = !state.sending,
-        colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
-        modifier = Modifier.fillMaxWidth().testTag("transfer_scan_qr_inline_btn"),
-      ) {
-        Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("Scan QR code to connect", fontWeight = FontWeight.Bold)
-      }
-      var manualOpen by rememberSaveable { mutableStateOf(false) }
-      Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { manualOpen = !manualOpen }.padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text("Connect manually", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-        Icon(if (manualOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
-      }
-      AnimatedVisibility(visible = manualOpen) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          OutlinedTextField(
-            value = state.manualAddress,
-            onValueChange = viewModel::setManualAddress,
-            label = { Text("Address (e.g. 192.168.1.20)") },
-            singleLine = true,
-            enabled = !state.sending,
-            modifier = Modifier.fillMaxWidth().testTag("transfer_address_input"),
-          )
-          OutlinedTextField(
-            value = state.pinInput,
-            onValueChange = viewModel::setPinInput,
-            label = { Text("PIN shown on the receiver") },
-            singleLine = true,
-            enabled = !state.sending,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-            modifier = Modifier.fillMaxWidth().testTag("transfer_pin_input"),
-          )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          RoundAction("Rescan", Icons.Default.Refresh, !state.scanning && !state.sending, viewModel::scanForDevices)
+          RoundAction("Scan QR", Icons.Default.QrCodeScanner, !state.sending, onScanQr)
+          RoundAction("Bluetooth", Icons.Default.Bluetooth, state.selectedFiles.isNotEmpty() && !state.sending, onBluetooth)
+        }
+        var manualOpen by rememberSaveable { mutableStateOf(false) }
+        Row(
+          modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { manualOpen = !manualOpen }.padding(vertical = 6.dp, horizontal = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text("Connect manually", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+          Icon(if (manualOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
+        }
+        AnimatedVisibility(visible = manualOpen) {
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+              value = state.manualAddress,
+              onValueChange = viewModel::setManualAddress,
+              label = { Text("Address (e.g. 192.168.1.20)") },
+              singleLine = true,
+              enabled = !state.sending,
+              modifier = Modifier.fillMaxWidth().testTag("transfer_address_input"),
+            )
+            OutlinedTextField(
+              value = state.pinInput,
+              onValueChange = viewModel::setPinInput,
+              label = { Text("PIN shown on the receiver") },
+              singleLine = true,
+              enabled = !state.sending,
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+              modifier = Modifier.fillMaxWidth().testTag("transfer_pin_input"),
+            )
+          }
         }
       }
     }
@@ -437,32 +443,89 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sendSection(
     } else {
       Button(
         onClick = viewModel::startSending,
+        shape = RoundedCornerShape(28.dp),
         colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
-        modifier = Modifier.fillMaxWidth().testTag("transfer_send_btn"),
+        modifier = Modifier.fillMaxWidth().height(54.dp).testTag("transfer_send_btn"),
       ) {
         val fileLabel = state.selectedFiles.size.takeIf { it > 0 }?.let { "$it file${if (it == 1) "" else "s"}" } ?: "files"
         val groupLabel = if (state.selectedPeerKeys.size > 1) " to ${state.selectedPeerKeys.size} devices" else ""
-        Text("Send $fileLabel$groupLabel", fontWeight = FontWeight.Bold)
+        Text("Send $fileLabel$groupLabel", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
       }
     }
-  }
-
-  item {
-    OutlinedButton(
-      onClick = onBluetooth,
-      enabled = state.selectedFiles.isNotEmpty() && !state.sending,
-      modifier = Modifier.fillMaxWidth().testTag("transfer_bluetooth_btn"),
-    ) {
-      Icon(Icons.Default.Bluetooth, contentDescription = null, modifier = Modifier.size(18.dp))
-      Spacer(Modifier.width(8.dp))
-      Text("Send via Bluetooth")
-    }
     Text(
-      "Wi-Fi / hotspot is used for fast transfers. Bluetooth is much slower, so it is only offered as a fallback.",
+      "Wi-Fi / hotspot is used for fast transfers. Bluetooth is much slower and only a fallback.",
       style = MaterialTheme.typography.labelSmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.padding(top = 6.dp),
     )
+  }
+}
+
+@Composable
+private fun CategoryTile(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, enabled: Boolean, onClick: () -> Unit) {
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(enabled = enabled, onClick = onClick).padding(6.dp),
+  ) {
+    Box(
+      Modifier.size(58.dp).clip(CircleShape).background(color.copy(alpha = 0.18f)).border(1.5.dp, color.copy(alpha = 0.7f), CircleShape),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(icon, contentDescription = label, tint = color, modifier = Modifier.size(28.dp))
+    }
+    Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+  }
+}
+
+@Composable
+private fun RoundAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean, onClick: () -> Unit) {
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp, vertical = 4.dp),
+  ) {
+    Box(
+      Modifier.size(44.dp).clip(CircleShape).background(ElectricCyan.copy(alpha = if (enabled) 0.18f else 0.06f)),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(icon, contentDescription = label, tint = ElectricCyan.copy(alpha = if (enabled) 1f else 0.4f), modifier = Modifier.size(22.dp))
+    }
+    Text(label, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 2.dp))
+  }
+}
+
+/** Concentric radar rings (animated while [active]) with this phone in the centre and [orbit] around it. */
+@Composable
+private fun BigRadar(active: Boolean, modifier: Modifier = Modifier, orbit: @Composable () -> Unit = {}) {
+  val transition = rememberInfiniteTransition(label = "bigRadar")
+  val t by
+    transition.animateFloat(
+      initialValue = 0f,
+      targetValue = 1f,
+      animationSpec = infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart),
+      label = "bigRadarT",
+    )
+  Box(modifier = modifier, contentAlignment = Alignment.Center) {
+    listOf(220.dp, 160.dp, 100.dp).forEach { d ->
+      Box(Modifier.size(d).border(1.dp, ElectricCyan.copy(alpha = 0.18f), CircleShape))
+    }
+    if (active) {
+      Box(
+        Modifier.size(260.dp)
+          .graphicsLayer {
+            scaleX = 0.25f + 0.75f * t
+            scaleY = 0.25f + 0.75f * t
+            alpha = 0.7f * (1f - t)
+          }
+          .border(2.dp, ElectricCyan, CircleShape)
+      )
+    }
+    Box(
+      Modifier.size(64.dp).clip(CircleShape).background(ElectricCyan),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = ObsidianBg, modifier = Modifier.size(32.dp))
+    }
+    orbit()
   }
 }
 
@@ -741,15 +804,26 @@ private fun androidx.compose.foundation.lazy.LazyListScope.receiveSection(
           Text("Start Receiving", fontWeight = FontWeight.Bold)
         }
       } else {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        BigRadar(active = true, modifier = Modifier.fillMaxWidth().height(220.dp))
+        Text(
+          "Waiting for a sender…",
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.SemiBold,
+          textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+          modifier = Modifier.fillMaxWidth(),
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
           Text("PIN", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          Text(
-            state.pin,
-            fontSize = 40.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 8.sp,
-            color = ElectricCyan,
-          )
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            state.pin.forEach { digit ->
+              Box(
+                Modifier.size(width = 52.dp, height = 64.dp).clip(RoundedCornerShape(14.dp)).background(ElectricCyan.copy(alpha = 0.16f)).border(1.dp, ElectricCyan.copy(alpha = 0.6f), RoundedCornerShape(14.dp)),
+                contentAlignment = Alignment.Center,
+              ) {
+                Text(digit.toString(), fontSize = 32.sp, fontWeight = FontWeight.Black, color = ElectricCyan)
+              }
+            }
+          }
         }
         state.receiveAddress?.let { address ->
           Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
