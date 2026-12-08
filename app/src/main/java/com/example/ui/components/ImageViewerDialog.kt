@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
@@ -158,7 +159,7 @@ private fun ZoomableImage(entry: MediaEntryEntity) {
     modifier =
       Modifier.fillMaxSize()
         .pointerInput(entry.uri) {
-          androidx.compose.foundation.gestures.awaitEachGesture {
+          awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
             do {
               val event = awaitPointerEvent()
