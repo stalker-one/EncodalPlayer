@@ -788,6 +788,9 @@ private fun PlayerHud(
         IconButton(onClick = { shareCurrent(context, uiState.currentEntry) }) {
           Icon(Icons.Default.Share, "Share", tint = HudCyan)
         }
+        IconButton(onClick = onMoreActions, modifier = Modifier.testTag("player_actions_btn")) {
+          Icon(Icons.Default.MoreVert, "More actions", tint = HudCyan)
+        }
         Box {
           IconButton(onClick = { toolsMenu = true }, modifier = Modifier.testTag("player_more_btn")) {
             Icon(Icons.Default.Settings, "Tools", tint = HudCyan)
@@ -820,11 +823,6 @@ private fun PlayerHud(
                   )
                 }
               },
-            )
-            DropdownMenuItem(
-              text = { Text("File actions (rename, move, delete…)") },
-              leadingIcon = { Icon(Icons.Default.MoreVert, null) },
-              onClick = { toolsMenu = false; onMoreActions() },
             )
             DropdownMenuItem(
               text = { Text("Stream & Codec Info") },
