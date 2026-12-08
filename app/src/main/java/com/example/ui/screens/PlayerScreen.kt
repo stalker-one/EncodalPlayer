@@ -158,6 +158,15 @@ fun PlayerScreen(
   val activity = context as? Activity
 
   var activeSheet by remember { mutableStateOf(ActiveSheet.NONE) }
+  var inPip by remember { mutableStateOf(false) }
+  DisposableEffect(activity) {
+    val host = activity as? androidx.activity.ComponentActivity
+    val listener = androidx.core.util.Consumer<androidx.core.app.PictureInPictureModeChangedInfo> {
+      inPip = it.isInPictureInPictureMode
+    }
+    host?.addOnPictureInPictureModeChangedListener(listener)
+    onDispose { host?.removeOnPictureInPictureModeChangedListener(listener) }
+  }
   var overflowMenuOpen by remember { mutableStateOf(false) }
   var isGestureActive by remember { mutableStateOf(false) }
 
@@ -500,11 +509,14 @@ fun PlayerScreen(
 
     // Main HUD overlay (layout follows the reference design)
     AnimatedVisibility(
-      visible = uiState.showControls && !uiState.isLocked,
+      visible = uiState.showControls && !uiState.isLocked && !inPip,
       enter = fadeIn(),
       exit = fadeOut(),
       modifier = Modifier.fillMaxSize(),
     ) {
+      androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides com.example.ui.theme.LocalBaseDensity.current
+      ) {
       PlayerHud(
         viewModel = viewModel,
         uiState = uiState,
@@ -522,6 +534,7 @@ fun PlayerScreen(
         },
         onOpenSheet = { activeSheet = it },
       )
+      }
     }
   }
 
@@ -744,7 +757,31 @@ private fun PlayerHud(
           )
         }
       }
-      Row(Modifier.align(Alignment.CenterEnd)) {
+      Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { onOpenSheet(ActiveSheet.SUBTITLES) }, modifier = Modifier.testTag("player_subtitles_btn")) {
+          Icon(Icons.Default.ClosedCaption, "Subtitles", tint = if (uiState.subtitlesEnabled) HudCyan else Color.White)
+        }
+        Box {
+          Text(
+            uiState.decoderBadge,
+            style = MaterialTheme.typography.labelSmall,
+            color = HudCyan,
+            modifier = Modifier.padding(horizontal = 2.dp)
+              .border(1.dp, HudCyan, RoundedCornerShape(4.dp))
+              .clip(RoundedCornerShape(4.dp))
+              .clickable { decoderMenu = true }
+              .padding(horizontal = 6.dp, vertical = 3.dp)
+              .testTag("mx_decoder_btn"),
+          )
+          DropdownMenu(expanded = decoderMenu, onDismissRequest = { decoderMenu = false }) {
+            com.example.data.local.DecoderMode.values().forEach { mode ->
+              DropdownMenuItem(
+                text = { Text(mode.label + if (mode.label == uiState.decoderBadge) "  \u2713" else "") },
+                onClick = { decoderMenu = false; viewModel.switchDecoder(mode) },
+              )
+            }
+          }
+        }
         IconButton(onClick = { shareCurrent(context, uiState.currentEntry) }) {
           Icon(Icons.Default.Share, "Share", tint = HudCyan)
         }
@@ -778,19 +815,12 @@ private fun PlayerHud(
               leadingIcon = { Icon(Icons.Default.Headphones, null) },
               onClick = { toolsMenu = false; viewModel.toggleBackgroundPlay() },
             )
-            DropdownMenuItem(
-              text = { Text("Stream & Codec Info") },
-              leadingIcon = { Icon(Icons.Default.Info, null) },
-              onClick = { toolsMenu = false; onOpenSheet(ActiveSheet.INFO) },
-            )
           }
         }
       }
     }
 
     // Left: volume bar, right: brightness bar
-    SideLevelBar(isVolume = true, activity = activity, modifier = Modifier.align(Alignment.CenterStart))
-    SideLevelBar(isVolume = false, activity = activity, modifier = Modifier.align(Alignment.CenterEnd))
 
     // Center transport: 10s back | prev | play | next | 10s forward
     Row(
@@ -852,20 +882,6 @@ private fun PlayerHud(
           horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          HudIcon(Icons.Default.ClosedCaption, "Subtitles", if (uiState.subtitlesEnabled) HudCyan else Color.White, "player_subtitles_btn") {
-            onOpenSheet(ActiveSheet.SUBTITLES)
-          }
-          Box {
-            HudIcon(Icons.Default.Settings, "Decoder", Color.White, "mx_decoder_btn") { decoderMenu = true }
-            DropdownMenu(expanded = decoderMenu, onDismissRequest = { decoderMenu = false }) {
-              com.example.data.local.DecoderMode.values().forEach { mode ->
-                DropdownMenuItem(
-                  text = { Text(mode.label + if (mode.label == uiState.decoderBadge) "  \u2713" else "") },
-                  onClick = { decoderMenu = false; viewModel.switchDecoder(mode) },
-                )
-              }
-            }
-          }
           Text(
             String.format(Locale.US, "%.2gx", uiState.playbackSpeed),
             style = MaterialTheme.typography.labelLarge,
@@ -1030,12 +1046,17 @@ private fun HudSeekLine(
     onValueChange = { onScrub(it.toLong()) },
     onValueChangeFinished = onScrubFinished,
     valueRange = 0f..total.toFloat(),
-    colors = SliderDefaults.colors(
-      thumbColor = HudCyan,
-      activeTrackColor = HudCyan,
-      inactiveTrackColor = Color.White.copy(alpha = 0.25f),
-    ),
-    modifier = Modifier.fillMaxWidth().testTag("player_seekbar"),
+    thumb = {
+      Box(Modifier.size(14.dp).clip(CircleShape).background(HudCyan))
+    },
+    track = { state ->
+      val frac =
+        if (state.valueRange.endInclusive > 0f) (state.value / state.valueRange.endInclusive).coerceIn(0f, 1f) else 0f
+      Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.25f))) {
+        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(HudCyan))
+      }
+    },
+    modifier = Modifier.fillMaxWidth().height(24.dp).testTag("player_seekbar"),
   )
 }
 
