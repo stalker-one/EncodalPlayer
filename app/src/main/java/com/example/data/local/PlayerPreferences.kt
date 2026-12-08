@@ -52,6 +52,8 @@ data class PlayerSettings(
   val volumeGestureEnabled: Boolean = true,
   val seekGestureEnabled: Boolean = true,
   val backgroundPlayEnabled: Boolean = false,
+  /** Images are hidden by default so the library only lists videos and audio. */
+  val showImages: Boolean = false,
   val autoPlayNext: Boolean = true,
   val subtitleFontSizeSp: Float = 18f,
   val useDarkTheme: Boolean = true,
@@ -130,6 +132,7 @@ class PlayerPreferences(private val context: Context) {
     val VOLUME_GESTURE = booleanPreferencesKey("volume_gesture")
     val SEEK_GESTURE = booleanPreferencesKey("seek_gesture")
     val BACKGROUND_PLAY = booleanPreferencesKey("background_play")
+    val SHOW_IMAGES = booleanPreferencesKey("show_images")
     val AUTO_PLAY_NEXT = booleanPreferencesKey("auto_play_next")
     val SUBTITLE_FONT_SIZE = floatPreferencesKey("subtitle_font_size")
     val USE_DARK_THEME = booleanPreferencesKey("use_dark_theme")
@@ -180,6 +183,7 @@ class PlayerPreferences(private val context: Context) {
         volumeGestureEnabled = prefs[Keys.VOLUME_GESTURE] ?: true,
         seekGestureEnabled = prefs[Keys.SEEK_GESTURE] ?: true,
         backgroundPlayEnabled = prefs[Keys.BACKGROUND_PLAY] ?: false,
+        showImages = prefs[Keys.SHOW_IMAGES] ?: false,
         autoPlayNext = prefs[Keys.AUTO_PLAY_NEXT] ?: true,
         subtitleFontSizeSp = prefs[Keys.SUBTITLE_FONT_SIZE] ?: 18f,
         useDarkTheme = prefs[Keys.USE_DARK_THEME] ?: true,
@@ -282,6 +286,10 @@ class PlayerPreferences(private val context: Context) {
 
   suspend fun setSeekGesture(enabled: Boolean) {
     context.playerDataStore.edit { it[Keys.SEEK_GESTURE] = enabled }
+  }
+
+  suspend fun setShowImages(enabled: Boolean) {
+    context.playerDataStore.edit { it[Keys.SHOW_IMAGES] = enabled }
   }
 
   suspend fun setBackgroundPlay(enabled: Boolean) {

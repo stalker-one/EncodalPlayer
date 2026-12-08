@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.awaitFirstDown
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -49,15 +53,21 @@ import com.example.data.local.MediaEntryEntity
 import com.example.ui.theme.ElectricCyan
 import com.example.util.formatFileSize
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ImageViewerDialog(
   entry: MediaEntryEntity,
-  onToggleFavorite: () -> Unit,
-  onShowInfo: () -> Unit,
+  siblings: List<MediaEntryEntity> = listOf(entry),
+  onToggleFavorite: (MediaEntryEntity) -> Unit,
+  onShowInfo: (MediaEntryEntity) -> Unit,
   onDismiss: () -> Unit,
 ) {
-  var scale by remember(entry.uri) { mutableFloatStateOf(1f) }
-  var offset by remember(entry.uri) { mutableStateOf(Offset.Zero) }
+  val pages = remember(entry.uri, siblings) { if (siblings.any { it.uri == entry.uri }) siblings else listOf(entry) }
+  val startIndex = remember(entry.uri, pages) { pages.indexOfFirst { it.uri == entry.uri }.coerceAtLeast(0) }
+  val pagerState = androidx.compose.foundation.pager.rememberPagerState(initialPage = startIndex) { pages.size }
+  // Latest data (favorite state) for the page being shown.
+  val current = pages.getOrElse(pagerState.currentPage) { entry }
+  val latestFavorite = siblings.firstOrNull { it.uri == current.uri }?.isFavorite ?: current.isFavorite
 
   Dialog(
     onDismissRequest = onDismiss,
@@ -70,43 +80,13 @@ fun ImageViewerDialog(
           .windowInsetsPadding(WindowInsets.safeDrawing)
           .testTag("image_viewer_dialog"),
     ) {
-      AsyncImage(
-        model = Uri.parse(entry.uri),
-        contentDescription = entry.title,
-        contentScale = ContentScale.Fit,
-        modifier =
-          Modifier.fillMaxSize()
-            .pointerInput(entry.uri) {
-              detectTransformGestures { _, pan, zoom, _ ->
-                val nextScale = (scale * zoom).coerceIn(1f, 5f)
-                scale = nextScale
-                offset =
-                  if (nextScale > 1f) {
-                    Offset(offset.x + pan.x, offset.y + pan.y)
-                  } else {
-                    Offset.Zero
-                  }
-              }
-            }
-            .pointerInput(entry.uri) {
-              detectTapGestures(
-                onDoubleTap = {
-                  if (scale > 1.2f) {
-                    scale = 1f
-                    offset = Offset.Zero
-                  } else {
-                    scale = 2.5f
-                  }
-                }
-              )
-            }
-            .graphicsLayer {
-              scaleX = scale
-              scaleY = scale
-              translationX = offset.x
-              translationY = offset.y
-            },
-      )
+      androidx.compose.foundation.pager.HorizontalPager(
+        state = pagerState,
+        beyondViewportPageCount = 1,
+        modifier = Modifier.fillMaxSize(),
+      ) { page ->
+        ZoomableImage(pages[page])
+      }
 
       Surface(
         color = Color.Black.copy(alpha = 0.68f),
@@ -127,17 +107,18 @@ fun ImageViewerDialog(
             Spacer(modifier = Modifier.width(4.dp))
             Column(modifier = Modifier.weight(1f)) {
               Text(
-                text = entry.title,
+                text = current.title,
                 style = MaterialTheme.typography.titleSmall,
                 color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
               val meta = buildList {
-                add(entry.formatBadge)
-                if (entry.width > 0 && entry.height > 0) add("${entry.width}×${entry.height}")
-                val sizeStr = formatFileSize(entry.fileSizeBytes)
+                add(current.formatBadge)
+                if (current.width > 0 && current.height > 0) add("${current.width}×${current.height}")
+                val sizeStr = formatFileSize(current.fileSizeBytes)
                 if (sizeStr.isNotEmpty()) add(sizeStr)
+                if (pages.size > 1) add("${pagerState.currentPage + 1}/${pages.size}")
               }.joinToString(" • ")
               Text(
                 text = meta,
@@ -147,15 +128,15 @@ fun ImageViewerDialog(
             }
           }
           Row {
-            IconButton(onClick = onToggleFavorite) {
+            IconButton(onClick = { onToggleFavorite(current) }) {
               Icon(
                 imageVector =
-                  if (entry.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                  if (latestFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                 contentDescription = "Favorite",
-                tint = if (entry.isFavorite) MaterialTheme.colorScheme.error else Color.White,
+                tint = if (latestFavorite) MaterialTheme.colorScheme.error else Color.White,
               )
             }
-            IconButton(onClick = onShowInfo) {
+            IconButton(onClick = { onShowInfo(current) }) {
               Icon(Icons.Default.Info, contentDescription = "Details", tint = Color.White)
             }
           }
@@ -163,4 +144,53 @@ fun ImageViewerDialog(
       }
     }
   }
+}
+
+/** One page: pinch / double-tap zoom. Swipes only reach the pager while the image is not zoomed. */
+@Composable
+private fun ZoomableImage(entry: MediaEntryEntity) {
+  var scale by remember(entry.uri) { mutableFloatStateOf(1f) }
+  var offset by remember(entry.uri) { mutableStateOf(Offset.Zero) }
+  AsyncImage(
+    model = Uri.parse(entry.uri),
+    contentDescription = entry.title,
+    contentScale = ContentScale.Fit,
+    modifier =
+      Modifier.fillMaxSize()
+        .pointerInput(entry.uri) {
+          androidx.compose.foundation.gestures.awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            do {
+              val event = awaitPointerEvent()
+              val pressed = event.changes.count { it.pressed }
+              if (pressed >= 2 || scale > 1f) {
+                val zoom = event.calculateZoom()
+                val pan = event.calculatePan()
+                val next = (scale * zoom).coerceIn(1f, 5f)
+                scale = next
+                offset = if (next > 1f) Offset(offset.x + pan.x, offset.y + pan.y) else Offset.Zero
+                event.changes.forEach { if (it.positionChanged()) it.consume() }
+              }
+            } while (event.changes.any { it.pressed })
+          }
+        }
+        .pointerInput(entry.uri) {
+          detectTapGestures(
+            onDoubleTap = {
+              if (scale > 1.2f) {
+                scale = 1f
+                offset = Offset.Zero
+              } else {
+                scale = 2.5f
+              }
+            }
+          )
+        }
+        .graphicsLayer {
+          scaleX = scale
+          scaleY = scale
+          translationX = offset.x
+          translationY = offset.y
+        },
+  )
 }
