@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.History
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Pause
@@ -172,21 +174,7 @@ fun TransferScreen(
     verticalArrangement = Arrangement.spacedBy(14.dp),
     modifier = Modifier.weight(1f).fillMaxWidth(),
   ) {
-    item { DeviceHeader(state.deviceName) }
-
-    item {
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        ModeButton("Send", state.mode == TransferMode.SEND, Modifier.weight(1f)) {
-          viewModel.setMode(TransferMode.SEND)
-        }
-        ModeButton("Receive", state.mode == TransferMode.RECEIVE, Modifier.weight(1f)) {
-          viewModel.setMode(TransferMode.RECEIVE)
-        }
-        ModeButton("History", state.mode == TransferMode.HISTORY, Modifier.weight(1f)) {
-          viewModel.setMode(TransferMode.HISTORY)
-        }
-      }
-    }
+    item { ShareHero(state, viewModel) }
 
     state.message?.let { message ->
       item {
@@ -860,3 +848,102 @@ private fun IncomingRow(file: IncomingFile) {
 
 private fun speedLabel(bytesPerSecond: Long): String =
   String.format(Locale.US, "%.1f MB/s", bytesPerSecond / (1024.0 * 1024.0))
+
+
+/** SHAREit-style hero: gradient banner with two big round Send / Receive buttons and a History chip. */
+@Composable
+private fun ShareHero(state: TransferUiState, viewModel: TransferViewModel) {
+  Surface(
+    shape = RoundedCornerShape(26.dp),
+    color = Color.Transparent,
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Column(
+      modifier =
+        Modifier.background(
+            androidx.compose.ui.graphics.Brush.linearGradient(
+              listOf(Color(0xFF0E7490), Color(0xFF6D28D9))
+            )
+          )
+          .padding(horizontal = 20.dp, vertical = 22.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = Color.White)
+        Column {
+          Text(
+            state.deviceName.ifBlank { "This device" },
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+          )
+          Text(
+            "Share anything at full Wi-Fi speed · no mobile data",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.8f),
+          )
+        }
+      }
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        HeroCircle("Send", Icons.Default.FileUpload, state.mode == TransferMode.SEND, "transfer_mode_send") {
+          viewModel.setMode(TransferMode.SEND)
+        }
+        HeroCircle("Receive", Icons.Default.FileDownload, state.mode == TransferMode.RECEIVE, "transfer_mode_receive") {
+          viewModel.setMode(TransferMode.RECEIVE)
+        }
+      }
+      Surface(
+        color = Color.White.copy(alpha = if (state.mode == TransferMode.HISTORY) 0.35f else 0.16f),
+        shape = RoundedCornerShape(20.dp),
+        modifier =
+          Modifier.clip(RoundedCornerShape(20.dp))
+            .clickable { viewModel.setMode(TransferMode.HISTORY) }
+            .testTag("transfer_mode_history"),
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Icon(Icons.Default.History, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+          Text("History", color = Color.White, fontWeight = FontWeight.SemiBold)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun HeroCircle(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, tag: String, onClick: () -> Unit) {
+  Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(
+      modifier =
+        Modifier.size(88.dp)
+          .clip(CircleShape)
+          .background(if (selected) Color.White else Color.White.copy(alpha = 0.2f))
+          .border(3.dp, Color.White.copy(alpha = if (selected) 0.9f else 0.4f), CircleShape)
+          .clickable(onClick = onClick)
+          .testTag(tag),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        icon,
+        contentDescription = label,
+        tint = if (selected) Color(0xFF0E7490) else Color.White,
+        modifier = Modifier.size(40.dp),
+      )
+    }
+    Text(
+      label,
+      color = Color.White,
+      fontWeight = FontWeight.Bold,
+      style = MaterialTheme.typography.titleSmall,
+      modifier = Modifier.padding(top = 8.dp),
+    )
+  }
+}
