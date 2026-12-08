@@ -35,9 +35,12 @@ private class Part(val item: SendItem, val transferId: Long, val offset: Long, v
 class FileSender(private val context: Context) {
   private val active = ConcurrentHashMap.newKeySet<SocketChannel>()
   @Volatile private var cancelled = false
+  /** While true the send loops stop writing; sockets stay open so resuming is instant. */
+  @Volatile var paused = false
 
   fun cancel() {
     cancelled = true
+    paused = false
     closeAll()
   }
 
@@ -119,6 +122,7 @@ class FileSender(private val context: Context) {
         var position = part.offset
         var remaining = part.length
         while (remaining > 0) {
+          while (paused && !cancelled) Thread.sleep(80)
           if (cancelled) throw IOException("Cancelled")
           buffer.clear()
           if (remaining < buffer.capacity()) buffer.limit(remaining.toInt())
