@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.Replay10
 import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
@@ -312,98 +315,98 @@ fun PlayerGestureLayer(
           }
     )
 
-    // Gesture HUD Feedback
-    if (gestureMode != PlayerGestureMode.NONE) {
-      val hudAlignment =
-        when (gestureMode) {
-          PlayerGestureMode.BRIGHTNESS -> Alignment.CenterStart
-          PlayerGestureMode.VOLUME -> Alignment.CenterEnd
-          else -> Alignment.Center
+    // Gesture HUD Feedback: vertical level bars (volume left, brightness right)
+    if (gestureMode == PlayerGestureMode.BRIGHTNESS || gestureMode == PlayerGestureMode.VOLUME) {
+      val isVolume = gestureMode == PlayerGestureMode.VOLUME
+      val level = if (isVolume) gestureVolumePercent else gestureBrightness
+      val icon =
+        if (isVolume) {
+          if (level <= 0.01f) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp
+        } else {
+          Icons.Default.BrightnessHigh
         }
+      Column(
+        modifier =
+          Modifier.align(if (isVolume) Alignment.CenterStart else Alignment.CenterEnd)
+            .padding(horizontal = 22.dp)
+            .testTag("player_gesture_hud"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Box(Modifier.width(6.dp).height(140.dp), contentAlignment = Alignment.BottomCenter) {
+          Box(Modifier.fillMaxSize().clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.3f)))
+          Box(
+            Modifier.fillMaxWidth().fillMaxHeight(level.coerceIn(0.02f, 1f))
+              .clip(RoundedCornerShape(3.dp)).background(ElectricCyan)
+          )
+        }
+        Spacer(Modifier.height(8.dp))
+        Icon(icon, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(24.dp))
+      }
+    } else if (gestureMode == PlayerGestureMode.SEEK) {
       Surface(
         color = Color.Black.copy(alpha = 0.80f),
         shape = RoundedCornerShape(18.dp),
         modifier =
-          Modifier.align(hudAlignment)
-            .padding(horizontal = 24.dp)
+          Modifier.align(Alignment.Center)
             .border(1.dp, ElectricCyan.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
             .testTag("player_gesture_hud"),
       ) {
-        when (gestureMode) {
-          PlayerGestureMode.BRIGHTNESS -> {
-            val icon =
-              when {
-                gestureBrightness < 0.3f -> Icons.Default.BrightnessLow
-                gestureBrightness < 0.7f -> Icons.Default.BrightnessMedium
-                else -> Icons.Default.BrightnessHigh
-              }
-            GestureMeterContent(
-              icon = icon,
-              label = "Brightness ${(gestureBrightness * 100).roundToInt()}%",
-              progress = gestureBrightness,
-            )
-          }
-          PlayerGestureMode.VOLUME -> {
-            val icon =
-              if (gestureVolumePercent <= 0.01f) Icons.AutoMirrored.Filled.VolumeOff
-              else Icons.AutoMirrored.Filled.VolumeUp
-            GestureMeterContent(
-              icon = icon,
-              label = "Volume ${(gestureVolumePercent * 100).roundToInt()}%",
-              progress = gestureVolumePercent,
-            )
-          }
-          PlayerGestureMode.SEEK -> {
-            Column(
-              modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-              Text(
-                text = formatDuration(gestureSeekTargetMs),
-                style = MaterialTheme.typography.headlineSmall,
-                color = ElectricCyan,
-              )
-              Text(
-                text = formatSignedDelta(gestureSeekDeltaMs),
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
-              )
-            }
-          }
-          PlayerGestureMode.NONE -> {}
+        Column(
+          modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+          Text(
+            text = formatDuration(gestureSeekTargetMs),
+            style = MaterialTheme.typography.headlineSmall,
+            color = ElectricCyan,
+          )
+          Text(
+            text = formatSignedDelta(gestureSeekDeltaMs),
+            style = MaterialTheme.typography.labelMedium,
+            color = Color.White,
+          )
         }
       }
     }
 
-    // Double-Tap Burst Pill
+    // Double-tap feedback: ring with "10s back" / "10s forward" on the tapped side
     AnimatedVisibility(
       visible = doubleTapOverlayText != null,
       enter = fadeIn(),
       exit = fadeOut(),
-      modifier = Modifier.align(Alignment.Center),
+      modifier =
+        Modifier.align(
+          if (doubleTapOverlayText?.startsWith("+") == true) Alignment.CenterEnd else Alignment.CenterStart
+        ).padding(horizontal = 36.dp),
     ) {
-      Surface(
-        color = Color.Black.copy(alpha = 0.78f),
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.border(1.dp, ElectricCyan, RoundedCornerShape(16.dp)),
-      ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+      val isForward = doubleTapOverlayText?.startsWith("+") == true
+      Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+          Modifier.size(68.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(Color.Black.copy(alpha = 0.45f))
+            .border(
+              2.dp,
+              androidx.compose.ui.graphics.Brush.sweepGradient(
+                listOf(ElectricCyan, Color(0xFF8B5CF6), ElectricCyan)
+              ),
+              androidx.compose.foundation.shape.CircleShape,
+            ),
+          contentAlignment = Alignment.Center,
         ) {
-          val isForward = doubleTapOverlayText?.startsWith("+") == true
           Icon(
-            imageVector = if (isForward) Icons.Default.FastForward else Icons.Default.FastRewind,
+            imageVector = if (isForward) Icons.Default.Forward10 else Icons.Default.Replay10,
             contentDescription = null,
-            tint = ElectricCyan,
-          )
-          Text(
-            text = doubleTapOverlayText ?: "",
-            style = MaterialTheme.typography.titleMedium,
-            color = Color.White,
+            tint = Color.White,
+            modifier = Modifier.size(36.dp),
           )
         }
+        Text(
+          text = if (isForward) "${doubleTapSeekSeconds}s forward" else "${doubleTapSeekSeconds}s back",
+          style = MaterialTheme.typography.labelMedium,
+          color = Color.White,
+          modifier = Modifier.padding(top = 4.dp),
+        )
       }
     }
   }
