@@ -246,6 +246,7 @@ private fun resolveSelection(context: Context, keys: Set<String>): List<Uri> {
         val info = pm.getApplicationInfo(pkg, 0)
         val label = pm.getApplicationLabel(info).toString().replace(Regex("[^A-Za-z0-9._ -]"), "_")
         val dir = File(context.cacheDir, "share_apps").apply { mkdirs() }
+        if (keys.indexOf(key) == 0) dir.listFiles()?.forEach { it.delete() }
         val target = File(dir, "$label.apk")
         File(info.sourceDir).copyTo(target, overwrite = true)
         out += FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target)

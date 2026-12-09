@@ -529,6 +529,8 @@ class PlayerViewModel(
     mc.pause()
     viewModelScope.launch {
       val dir = java.io.File(application.cacheDir, "repaired")
+      // Only one repaired copy is kept at a time so cache never piles up.
+      dir.listFiles()?.forEach { it.delete() }
       val out = java.io.File(dir, "fix_${System.currentTimeMillis()}.mp4")
       val ok =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

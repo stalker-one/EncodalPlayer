@@ -28,5 +28,6 @@ class EncodalApplication : Application() {
       previous?.uncaughtException(t, e)
     }
     container = AppContainer(this)
+    Thread { runCatching { com.example.util.CacheCleaner.cleanOnStart(this) } }.start()
   }
 }

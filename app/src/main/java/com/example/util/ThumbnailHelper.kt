@@ -46,6 +46,7 @@ object ThumbnailHelper {
       memoryCache.get(uriString)?.let { return@withContext it }
 
       val thumbDir = File(context.cacheDir, "video_thumbs").apply { mkdirs() }
+      if (thumbDir.list()?.size?.rem(200) == 0) com.example.util.CacheCleaner.trimDir(thumbDir, 60L * 1024 * 1024)
       val key = sha256(uriString)
       val thumbFile = File(thumbDir, "$key.jpg")
 
