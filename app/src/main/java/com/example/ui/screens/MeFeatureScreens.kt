@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.horizontalScroll
