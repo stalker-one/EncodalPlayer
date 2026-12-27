@@ -94,6 +94,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -743,7 +744,7 @@ private fun PlayerHud(
       IconButton(onClick = onBack, modifier = Modifier.size(40.dp).testTag("player_back_btn")) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.cd_back), tint = HudCyan)
       }
-      Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+      Column(Modifier.weight(1f).padding(horizontal = 4.dp).clipToBounds()) {
         Text(
           uiState.currentEntry?.title ?: "Encodal Player",
           style = MaterialTheme.typography.titleMedium,

@@ -391,7 +391,7 @@ fun SettingsScreen(
           SettingsSwitchRow("Resume From Last Position", "", settings.resumePlayback, onResumePlaybackChange)
           SettingsSwitchRow("Auto-Play Next in Queue", "", settings.autoPlayNext, onAutoPlayNextChange)
           SettingsSwitchRow("Background Audio Playback", "", settings.backgroundPlayEnabled, onBackgroundPlayChange)
-          SettingsSwitchRow("Show images", "Off: only videos and audio are listed", settings.showImages, onShowImagesChange)
+          // (photos are never listed: Encodal is a media player)
 
           Row(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -761,40 +761,42 @@ fun ScreenTopBar(
   subtitle: String? = null,
   actions: @Composable () -> Unit = {},
 ) {
-  val primary = MaterialTheme.colorScheme.primary
+  val content = com.example.ui.components.heroContentColor()
   Column(
     modifier =
       Modifier.fillMaxWidth()
-        .background(
-          Brush.verticalGradient(listOf(primary.copy(alpha = 0.22f), MaterialTheme.colorScheme.background))
-        )
+        .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+        .background(com.example.ui.components.heroBrush())
   ) {
-    Row(
-      modifier =
-        Modifier.fillMaxWidth()
-          .padding(start = if (onBack != null) 8.dp else 20.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
-      verticalAlignment = Alignment.CenterVertically,
+    androidx.compose.runtime.CompositionLocalProvider(
+      androidx.compose.material3.LocalContentColor provides content
     ) {
-      if (onBack != null) {
-        IconButton(onClick = onBack) {
-          Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .padding(start = if (onBack != null) 8.dp else 20.dp, end = 8.dp, top = 12.dp, bottom = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        if (onBack != null) {
+          IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+          }
+          Spacer(modifier = Modifier.width(4.dp))
         }
-        Spacer(modifier = Modifier.width(8.dp))
-      }
-      Column(modifier = Modifier.weight(1f)) {
-        Text(text = title, style = MaterialTheme.typography.headlineSmall, maxLines = 1)
-        if (!subtitle.isNullOrBlank()) {
-          Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-          )
+        Column(modifier = Modifier.weight(1f)) {
+          Text(text = title, style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+          if (!subtitle.isNullOrBlank()) {
+            Text(
+              text = subtitle,
+              style = MaterialTheme.typography.bodyMedium,
+              color = content.copy(alpha = 0.8f),
+              maxLines = 1,
+            )
+          }
         }
+        actions()
       }
-      actions()
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
   }
 }
 

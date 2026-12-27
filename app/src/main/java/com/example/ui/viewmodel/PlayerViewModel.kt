@@ -207,6 +207,7 @@ class PlayerViewModel(
         if (retryTimeoutOnce(error)) return
         if (retryWithSoftwareDecoder(error)) return
         if (retryWithOtherFormat(error)) return
+        if (autoRepairContainer(error)) return
         _uiState.update {
           it.copy(isBuffering = false, errorMessage = friendlyError(error))
         }
@@ -511,6 +512,24 @@ class PlayerViewModel(
     mc.prepare()
     mc.seekTo(index, position)
     mc.play()
+    return true
+  }
+
+  /**
+   * A local file whose container cannot be parsed (damaged index, odd muxer) is fixed on its own:
+   * re-mux into a clean MP4 once, without the user having to tap "Repair & play".
+   */
+  private fun autoRepairContainer(error: PlaybackException): Boolean {
+    val formatProblem =
+      error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+        error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+    if (!formatProblem) return false
+    val mc = controller ?: return false
+    val item = mc.currentMediaItem ?: return false
+    val uri = item.localConfiguration?.uri ?: return false
+    if (uri.scheme == "http" || uri.scheme == "https" || uri.scheme == "rtsp") return false
+    if (!autoRepaired.add("container:" + item.mediaId)) return false
+    repairAndPlay()
     return true
   }
 

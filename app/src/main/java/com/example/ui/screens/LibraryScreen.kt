@@ -419,31 +419,29 @@ private fun LocalHeader(
 ) {
   val context = androidx.compose.ui.platform.LocalContext.current
   val primary = MaterialTheme.colorScheme.primary
+  val heroContent = com.example.ui.components.heroContentColor()
   Column(
     modifier =
       Modifier.fillMaxWidth()
-        .background(Brush.verticalGradient(listOf(primary.copy(alpha = 0.22f), MaterialTheme.colorScheme.background)))
+        .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+        .background(com.example.ui.components.heroBrush())
+        .padding(bottom = 16.dp)
   ) {
     Row(
       modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Box(
-        modifier = Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF0B1220)),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(Icons.Default.PlayArrow, null, tint = Color(0xFF3B82F6), modifier = Modifier.size(28.dp))
-      }
+      com.example.ui.components.BrandLogo(size = 50.dp)
       Column(modifier = Modifier.weight(1f)) {
-        Text("Encodal Player", style = MaterialTheme.typography.titleLarge)
+        Text("Encodal Player", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = heroContent)
         Text(
           "$mediaCount media · ${formatFileSize(totalBytes)}",
           style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          color = heroContent.copy(alpha = 0.8f),
         )
       }
-      if (isImporting) CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+      if (isImporting) CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp, color = heroContent)
       SquareHeaderButton(Icons.Default.Sync, "Refresh", onRefresh)
       SquareHeaderButton(Icons.Default.Tune, "View options", onOpenOptions, Modifier.testTag("view_options_btn"))
     }
@@ -490,8 +488,6 @@ private fun LocalHeader(
       ActionChip("Link Folder", Icons.Default.CreateNewFolder, Color(0xFFF59E0B), onOpenFolder)
       ActionChip("Stream URL", Icons.Default.Link, Color(0xFFA78BFA), onOpenStreamDialog)
     }
-    Spacer(Modifier.height(12.dp))
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
   }
 }
 

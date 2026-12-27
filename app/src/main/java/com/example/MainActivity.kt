@@ -326,6 +326,10 @@ private fun EncodalAppShell(
   val snackbarHostState = remember { SnackbarHostState() }
 
   var showStartupSplash by rememberSaveable { mutableStateOf(externalUri.isNullOrBlank()) }
+  // Opened from another app (Files, browser…): go straight to the player, no Home flash.
+  val startExternalUri = remember { externalUri?.takeIf { it.isNotBlank() } }
+  var startHandled by remember { mutableStateOf(false) }
+  val startRoute: Any = remember { startExternalUri?.let { PlayerRoute(directUri = it) } ?: LibraryRoute }
   var showAddStreamDialog by remember { mutableStateOf(false) }
   var showCreatePlaylistDialog by remember { mutableStateOf(false) }
 
@@ -436,7 +440,9 @@ private fun EncodalAppShell(
     if (!externalUri.isNullOrBlank()) {
       showStartupSplash = false
       com.example.util.PendingQueue.siblings = emptyList()
-      navController.navigate(PlayerRoute(directUri = externalUri))
+      // On a cold start the player is already the start destination: don't open it twice.
+      if (externalUri == startExternalUri && !startHandled) startHandled = true
+      else navController.navigate(PlayerRoute(directUri = externalUri))
       onConsumedExternalUri()
     }
   }
@@ -710,7 +716,7 @@ private fun EncodalAppShell(
 
         NavHost(
           navController = navController,
-          startDestination = LibraryRoute,
+          startDestination = startRoute,
           enterTransition = { fadeIn(animationSpec = tween(100)) },
           exitTransition = { fadeOut(animationSpec = tween(80)) },
           popEnterTransition = { fadeIn(animationSpec = tween(100)) },
