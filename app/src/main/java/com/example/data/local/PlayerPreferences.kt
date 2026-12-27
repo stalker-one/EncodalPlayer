@@ -47,6 +47,8 @@ data class PlayerSettings(
   val doubleTapSeekSeconds: Int = 10,
   val defaultPlaybackSpeed: Float = 1.0f,
   val defaultAspectMode: AspectMode = AspectMode.FIT,
+  /** Player look: MX, YOUTUBE or VLC. */
+  val playerStyle: String = "MX",
   val resumePlayback: Boolean = true,
   val brightnessGestureEnabled: Boolean = true,
   val volumeGestureEnabled: Boolean = true,
@@ -133,6 +135,7 @@ class PlayerPreferences(private val context: Context) {
     val SEEK_GESTURE = booleanPreferencesKey("seek_gesture")
     val BACKGROUND_PLAY = booleanPreferencesKey("background_play")
     val SHOW_IMAGES = booleanPreferencesKey("show_images")
+    val PLAYER_STYLE = stringPreferencesKey("player_style")
     val AUTO_PLAY_NEXT = booleanPreferencesKey("auto_play_next")
     val SUBTITLE_FONT_SIZE = floatPreferencesKey("subtitle_font_size")
     val USE_DARK_THEME = booleanPreferencesKey("use_dark_theme")
@@ -178,6 +181,7 @@ class PlayerPreferences(private val context: Context) {
         doubleTapSeekSeconds = prefs[Keys.DOUBLE_TAP_SEEK] ?: 10,
         defaultPlaybackSpeed = prefs[Keys.DEFAULT_SPEED] ?: 1.0f,
         defaultAspectMode = aspectMode,
+        playerStyle = prefs[Keys.PLAYER_STYLE] ?: "MX",
         resumePlayback = prefs[Keys.RESUME_PLAYBACK] ?: true,
         brightnessGestureEnabled = prefs[Keys.BRIGHTNESS_GESTURE] ?: true,
         volumeGestureEnabled = prefs[Keys.VOLUME_GESTURE] ?: true,
@@ -286,6 +290,10 @@ class PlayerPreferences(private val context: Context) {
 
   suspend fun setSeekGesture(enabled: Boolean) {
     context.playerDataStore.edit { it[Keys.SEEK_GESTURE] = enabled }
+  }
+
+  suspend fun setPlayerStyle(style: String) {
+    context.playerDataStore.edit { it[Keys.PLAYER_STYLE] = style }
   }
 
   suspend fun setShowImages(enabled: Boolean) {

@@ -114,7 +114,7 @@ fun SettingsScreen(
   onVolumeGestureChange: (Boolean) -> Unit,
   onSeekGestureChange: (Boolean) -> Unit,
   onBackgroundPlayChange: (Boolean) -> Unit,
-  onShowImagesChange: (Boolean) -> Unit,
+  onPlayerStyleChange: (String) -> Unit,
   onAutoPlayNextChange: (Boolean) -> Unit,
   onSubtitleFontSizeChange: (Float) -> Unit,
   onDecoderModeChange: (DecoderMode) -> Unit,
@@ -391,7 +391,24 @@ fun SettingsScreen(
           SettingsSwitchRow("Resume From Last Position", "", settings.resumePlayback, onResumePlaybackChange)
           SettingsSwitchRow("Auto-Play Next in Queue", "", settings.autoPlayNext, onAutoPlayNextChange)
           SettingsSwitchRow("Background Audio Playback", "", settings.backgroundPlayEnabled, onBackgroundPlayChange)
-          // (photos are never listed: Encodal is a media player)
+
+          Text(
+            "Player Style",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            listOf("MX" to "MX Player", "YOUTUBE" to "YouTube", "VLC" to "VLC").forEach { (id, label) ->
+              FilterChip(
+                selected = settings.playerStyle == id,
+                onClick = { onPlayerStyleChange(id) },
+                label = { Text(label) },
+              )
+            }
+          }
 
           Row(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -628,9 +645,22 @@ private fun SettingsCard(
         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp)),
   ) {
     Column(
-      modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+      modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+          Modifier.size(width = 4.dp, height = 18.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(com.example.ui.components.heroBrush())
+        )
+        Text(
+          title.uppercase(),
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.primary,
+        )
+      }
       content()
     }
   }
@@ -662,7 +692,7 @@ private fun SettingsSwitchRow(
         )
       }
     }
-    Checkbox(checked = checked, onCheckedChange = null)
+    androidx.compose.material3.Switch(checked = checked, onCheckedChange = null)
   }
 }
 
@@ -706,46 +736,50 @@ fun SettingsHomeScreen(
 ) {
   Column(modifier = modifier.fillMaxSize()) {
     ScreenTopBar(title = "Settings", subtitle = "Configure Encodal Player behavior", onBack = onBack)
-    Surface(
-      color = MaterialTheme.colorScheme.surface,
-      shape = RoundedCornerShape(22.dp),
-      modifier =
-        Modifier.padding(16.dp)
-          .fillMaxWidth()
-          .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp)),
+    val palette =
+      listOf(
+        Color(0xFF3B82F6), Color(0xFFEF4444), Color(0xFF8B5CF6), Color(0xFF10B981),
+        Color(0xFFF59E0B), Color(0xFF0EA5E9), Color(0xFF64748B), Color(0xFFEC4899),
+      )
+    Column(
+      modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-        SettingsSection.entries.forEachIndexed { index, section ->
+      SettingsSection.entries.forEachIndexed { index, section ->
+        val tint = palette[index % palette.size]
+        Surface(
+          color = MaterialTheme.colorScheme.surface,
+          shape = RoundedCornerShape(22.dp),
+          modifier =
+            Modifier.fillMaxWidth()
+              .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp))
+              .clip(RoundedCornerShape(22.dp))
+              .clickable { onOpenSection(section) }
+              .testTag("settings_section_${section.name.lowercase()}"),
+        ) {
           Row(
-            modifier =
-              Modifier.fillMaxWidth()
-                .clickable { onOpenSection(section) }
-                .padding(horizontal = 18.dp, vertical = 14.dp)
-                .testTag("settings_section_${section.name.lowercase()}"),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
           ) {
             Box(
               modifier =
-                Modifier.size(44.dp)
-                  .clip(RoundedCornerShape(14.dp))
-                  .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                Modifier.size(48.dp)
+                  .clip(RoundedCornerShape(16.dp))
+                  .background(Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.65f)))),
               contentAlignment = Alignment.Center,
             ) {
-              Icon(section.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+              Icon(section.icon, contentDescription = null, tint = Color.White)
             }
             Column(modifier = Modifier.weight(1f)) {
-              Text(section.title, style = MaterialTheme.typography.titleMedium)
+              Text(section.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
               Text(
                 section.subtitle,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
-            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-          }
-          if (index != SettingsSection.entries.lastIndex) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
           }
         }
       }
@@ -753,7 +787,6 @@ fun SettingsHomeScreen(
   }
 }
 
-/** Gradient header with a back arrow, title and optional subtitle; every sub-page has one. */
 @Composable
 fun ScreenTopBar(
   title: String,

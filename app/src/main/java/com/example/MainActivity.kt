@@ -623,6 +623,20 @@ private fun EncodalAppShell(
           handleResult(r, null)
         }
       }
+      MediaMenuAction.FAVORITE -> {
+        val e = target.entry
+        if (e == null || e.id <= 0L) {
+          say("Add this file to the library first")
+        } else {
+          val now = libraryState.allItems.firstOrNull { it.id == e.id }?.isFavorite ?: e.isFavorite
+          libraryViewModel.toggleFavorite(e.copy(isFavorite = now))
+          say(if (now) "Removed from Favorites" else "Added to Favorites")
+        }
+      }
+      MediaMenuAction.ADD_TO_PLAYLIST -> {
+        val e = target.entry
+        if (e == null || e.id <= 0L) say("Add this file to the library first") else mediaForPlaylist = e
+      }
       else -> Unit
     }
   }
@@ -993,7 +1007,7 @@ private fun EncodalAppShell(
               onVolumeGestureChange = { libraryViewModel.setVolumeGesture(it) },
               onSeekGestureChange = { libraryViewModel.setSeekGesture(it) },
               onBackgroundPlayChange = { libraryViewModel.setBackgroundPlay(it) },
-              onShowImagesChange = { libraryViewModel.setShowImages(it) },
+              onPlayerStyleChange = { libraryViewModel.setPlayerStyle(it) },
               onAutoPlayNextChange = { libraryViewModel.setAutoPlayNext(it) },
               onSubtitleFontSizeChange = { libraryViewModel.setSubtitleFontSize(it) },
               onDecoderModeChange = { libraryViewModel.setDecoderMode(it) },
