@@ -124,15 +124,17 @@ class PlaybackService : MediaSessionService() {
     val loadControl =
       DefaultLoadControl.Builder()
         .setBufferDurationsMs(
-          /* minBufferMs = */ 20_000,
-          /* maxBufferMs = */ 600_000,
+          /* minBufferMs = */ 15_000,
+          /* maxBufferMs = */ 60_000,
           // 4K / high-bitrate streams need a real cushion before starting, or they stall right away.
           /* bufferForPlaybackMs = */ 1_000,
           /* bufferForPlaybackAfterRebufferMs = */ 2_500,
         )
-        // Byte-bound instead of time-bound so far-interleaved audio is still reached.
-        .setTargetBufferBytes(96 * 1024 * 1024)
-        .setPrioritizeTimeOverSizeThresholds(false)
+        // Time first: keep loading until 15 s of EVERY track (audio too) is buffered, whatever the
+        // byte size. A pure byte cap let high-bitrate video fill the buffer before far-away audio
+        // arrived, so playback waited forever and the sound was dropped ("No sound for this file").
+        .setTargetBufferBytes(160 * 1024 * 1024)
+        .setPrioritizeTimeOverSizeThresholds(true)
         .build()
 
     val audioAttributes =

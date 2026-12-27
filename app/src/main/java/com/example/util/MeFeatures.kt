@@ -80,6 +80,13 @@ object PrivateVault {
 
   fun delete(entry: Entry): Boolean = entry.file.delete()
 
+  fun rename(context: Context, entry: Entry, newName: String): Boolean {
+    val clean = newName.trim().replace('/', '_')
+    if (clean.isEmpty()) return false
+    val target = File(dir(context), clean)
+    return !target.exists() && entry.file.renameTo(target)
+  }
+
   private fun displayName(context: Context, uri: Uri): String? =
     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
       if (it.moveToFirst()) it.getString(0) else null

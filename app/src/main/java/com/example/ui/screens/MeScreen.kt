@@ -4,6 +4,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -122,75 +123,6 @@ fun MeScreen(
   onHelp: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val primary = MaterialTheme.colorScheme.primary
-  val gridItems =
-    listOf(
-      MeItem.FILE_TRANSFER, MeItem.PRIVATE_FOLDER, MeItem.VIDEO_PLAYLISTS,
-      MeItem.MEDIA_MANAGER, MeItem.LOCAL_NETWORK, MeItem.MUSIC_PLAYER,
-      MeItem.CLOUD_DRIVE, MeItem.RECYCLE_BIN, MeItem.STATUS_SAVER,
-    )
-
-  Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-    // Centered brand block with a soft glow behind the logo.
-    Box(
-      modifier =
-        Modifier.fillMaxWidth()
-          .background(
-            Brush.radialGradient(
-              listOf(primary.copy(alpha = 0.30f), Color.Transparent),
-              radius = 700f,
-            )
-          )
-          .padding(top = 24.dp, bottom = 8.dp),
-      contentAlignment = Alignment.Center,
-    ) {
-      Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(
-          modifier = Modifier.size(104.dp).clip(CircleShape).background(primary.copy(alpha = 0.18f)),
-          contentAlignment = Alignment.Center,
-        ) {
-          com.example.ui.components.BrandLogo(size = 88.dp)
-        }
-        Text("Encodal Player", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text(
-          "Video · Music · Transfer",
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-    }
-
-    Column(
-      modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-      StorageStrip()
-      gridItems.chunked(3).forEach { row ->
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-          row.forEach { item -> GradientTile(item, Modifier.weight(1f)) { onItem(item) } }
-          repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-        }
-      }
-
-      SectionLabel("App")
-      Card {
-        ListRow("App Theme", Icons.Outlined.Palette, Color(0xFF5B6CE0), "me_app_theme", onAppTheme)
-        RowDivider()
-        ListRow("Settings", Icons.Outlined.Settings, Color(0xFF0EA5E9), "me_settings", onSettings)
-        RowDivider()
-        ListRow("Custom Pop-up Play", MeItem.POPUP_PLAY.icon, Color(0xFFF59E0B), "me_popup", onClick = { onItem(MeItem.POPUP_PLAY) })
-        RowDivider()
-        ListRow("Legal & Licenses", Icons.Outlined.Gavel, Color(0xFF10B981), "me_legal", onLegal, trailing = Icons.Outlined.Description)
-        RowDivider()
-        ListRow("Help & Feedback", Icons.Outlined.Help, Color(0xFFA855F7), "me_help", onHelp)
-      }
-      Spacer(Modifier.height(8.dp))
-    }
-  }
-}
-
-@Composable
-private fun StorageStrip() {
   val (total, free) =
     remember {
       runCatching {
@@ -199,77 +131,128 @@ private fun StorageStrip() {
         }
         .getOrDefault(0L to 0L)
     }
-  Surface(
-    color = MaterialTheme.colorScheme.surface,
-    shape = RoundedCornerShape(50),
-    modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50)),
+  val usedFraction = if (total > 0) ((total - free).toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+  val content = com.example.ui.components.heroContentColor()
+
+  Column(
+    modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
+    verticalArrangement = Arrangement.spacedBy(18.dp),
   ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    // Profile card: logo + name on the left, storage ring on the right.
+    Surface(
+      shape = RoundedCornerShape(30.dp),
+      color = Color.Transparent,
+      modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(com.example.ui.components.heroBrush()),
     ) {
-      Icon(Icons.Outlined.Storage, null, tint = MaterialTheme.colorScheme.primary)
-      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-          if (total > 0) "${formatFileSize(free)} free of ${formatFileSize(total)}" else "Device storage",
-          style = MaterialTheme.typography.labelLarge,
-        )
-        LinearProgressIndicator(
-          progress = { if (total > 0) ((total - free).toFloat() / total.toFloat()).coerceIn(0.02f, 1f) else 0.02f },
-          modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-          trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        )
+      Row(
+        modifier = Modifier.padding(20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+      ) {
+        com.example.ui.components.BrandLogo(size = 68.dp)
+        Column(modifier = Modifier.weight(1f)) {
+          Text("Encodal Player", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = content)
+          Text(
+            if (total > 0) "${formatFileSize(free)} free of ${formatFileSize(total)}" else "Video • Music • Transfer",
+            style = MaterialTheme.typography.bodySmall,
+            color = content.copy(alpha = 0.85f),
+          )
+        }
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp)) {
+          CircularProgressIndicator(
+            progress = { 1f },
+            modifier = Modifier.fillMaxSize(),
+            color = content.copy(alpha = 0.25f),
+            strokeWidth = 7.dp,
+          )
+          CircularProgressIndicator(
+            progress = { usedFraction.coerceAtLeast(0.02f) },
+            modifier = Modifier.fillMaxSize(),
+            color = content,
+            strokeWidth = 7.dp,
+          )
+          Text("${(usedFraction * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = content)
+        }
       }
     }
+
+    // Quick actions
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+      listOf(MeItem.FILE_TRANSFER, MeItem.PRIVATE_FOLDER, MeItem.VIDEO_PLAYLISTS).forEach { item ->
+        val tint = item.tint()
+        Surface(
+          color = tint.copy(alpha = 0.14f),
+          shape = RoundedCornerShape(50),
+          modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).clickable { onItem(item) }.testTag("me_quick_${item.name.lowercase()}"),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+          ) {
+            Icon(item.icon, null, tint = tint, modifier = Modifier.size(20.dp))
+            Text(item.label.substringBefore(' '), style = MaterialTheme.typography.labelLarge, color = tint, fontWeight = FontWeight.Bold, maxLines = 1)
+          }
+        }
+      }
+    }
+
+    MeGroup("Library", listOf(MeItem.VIDEO_PLAYLISTS, MeItem.MUSIC_PLAYER, MeItem.MEDIA_MANAGER, MeItem.RECYCLE_BIN), onItem)
+    MeGroup("Share & connect", listOf(MeItem.FILE_TRANSFER, MeItem.LOCAL_NETWORK, MeItem.CLOUD_DRIVE), onItem)
+    MeGroup("Tools", listOf(MeItem.PRIVATE_FOLDER, MeItem.STATUS_SAVER, MeItem.POPUP_PLAY), onItem)
+
+    SectionLabel("App")
+    Card {
+      ListRow("App Theme", Icons.Outlined.Palette, Color(0xFF5B6CE0), "me_app_theme", onAppTheme)
+      RowDivider()
+      ListRow("Settings", Icons.Outlined.Settings, Color(0xFF0EA5E9), "me_settings", onSettings)
+      RowDivider()
+      ListRow("Legal & Licenses", Icons.Outlined.Gavel, Color(0xFF10B981), "me_legal", onLegal, trailing = Icons.Outlined.Description)
+      RowDivider()
+      ListRow("Help & Feedback", Icons.Outlined.Help, Color(0xFFA855F7), "me_help", onHelp)
+    }
+    Spacer(Modifier.height(4.dp))
   }
 }
 
-/** Solid colour tile: white icon on a gradient square with the label underneath. */
 @Composable
-private fun GradientTile(item: MeItem, modifier: Modifier, onClick: () -> Unit) {
-  val tint = item.tint()
-  Column(
-    modifier =
-      modifier
-        .clip(RoundedCornerShape(22.dp))
-        .clickable(onClick = onClick)
-        .padding(vertical = 4.dp)
-        .testTag("me_${item.name.lowercase()}"),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    Box(contentAlignment = Alignment.TopEnd) {
-      Box(
-        modifier =
-          Modifier.fillMaxWidth()
-            .heightIn(min = 84.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.62f)))),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(item.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(34.dp))
-      }
-      if (item.isNew) {
-        Text(
-          "NEW",
-          color = Color.White,
-          fontSize = 9.sp,
-          fontWeight = FontWeight.Bold,
-          modifier =
-            Modifier.padding(6.dp)
-              .background(Color(0xFF111827).copy(alpha = 0.6f), RoundedCornerShape(5.dp))
-              .padding(horizontal = 5.dp, vertical = 1.dp),
-        )
+private fun MeGroup(title: String, items: List<MeItem>, onItem: (MeItem) -> Unit) {
+  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    SectionLabel(title)
+    Card {
+      items.forEachIndexed { index, item ->
+        if (index > 0) RowDivider()
+        val tint = item.tint()
+        Row(
+          modifier = Modifier.fillMaxWidth().clickable { onItem(item) }.padding(horizontal = 14.dp, vertical = 12.dp).testTag("me_${item.name.lowercase()}"),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+          Box(
+            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.65f)))),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(item.icon, null, tint = Color.White, modifier = Modifier.size(24.dp))
+          }
+          Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              Text(item.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+              if (item.isNew) {
+                Text(
+                  "NEW",
+                  color = Color.White,
+                  fontSize = 9.sp,
+                  fontWeight = FontWeight.Bold,
+                  modifier = Modifier.background(Color(0xFF5B6CE0), RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+              }
+            }
+            Text(item.subtitle(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+          Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
       }
     }
-    Text(
-      item.label,
-      style = MaterialTheme.typography.labelMedium,
-      fontWeight = FontWeight.SemiBold,
-      textAlign = TextAlign.Center,
-      maxLines = 2,
-    )
   }
 }
 
