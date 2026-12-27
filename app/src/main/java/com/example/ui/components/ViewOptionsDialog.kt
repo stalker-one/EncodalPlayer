@@ -248,6 +248,15 @@ fun ViewOptionsDialog(
   }
 }
 
+private val SortGrid =
+  listOf(
+    LibrarySort.NAME, LibrarySort.RECENT,
+    LibrarySort.PLAYED_TIME, LibrarySort.STATUS,
+    LibrarySort.DURATION, LibrarySort.SIZE,
+    LibrarySort.RESOLUTION, LibrarySort.PATH,
+    LibrarySort.FRAME_RATE, LibrarySort.TYPE,
+  )
+
 @Composable
 private fun CapsLabel(text: String, modifier: Modifier = Modifier) {
   Text(
