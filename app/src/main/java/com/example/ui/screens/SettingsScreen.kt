@@ -401,7 +401,7 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            listOf("MX" to "MX Player", "YOUTUBE" to "YouTube", "VLC" to "VLC").forEach { (id, label) ->
+            listOf("ENCODAL" to "Encodal (mine)", "MX" to "MX Player", "YOUTUBE" to "YouTube", "VLC" to "VLC").forEach { (id, label) ->
               FilterChip(
                 selected = settings.playerStyle == id,
                 onClick = { onPlayerStyleChange(id) },

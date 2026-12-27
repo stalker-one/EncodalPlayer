@@ -80,6 +80,11 @@ enum class MeItem(val label: String, val icon: ImageVector, val isNew: Boolean =
   POPUP_PLAY("Custom Pop-up Play", Icons.Outlined.PictureInPictureAlt),
 }
 
+/** Lets other screens (the Home header) open the same pages the Me tab opens. */
+object MeNav {
+  @Volatile var open: (MeItem) -> Unit = {}
+}
+
 private fun MeItem.tint(): Color =
   when (this) {
     MeItem.FILE_TRANSFER -> Color(0xFF16A34A)
