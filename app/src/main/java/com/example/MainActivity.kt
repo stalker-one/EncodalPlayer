@@ -912,6 +912,17 @@ private fun EncodalAppShell(
               verify = { PrivateVault.hash(it) == libraryState.settings.privatePin },
               onSetPin = { libraryViewModel.setPrivatePin(PrivateVault.hash(it)) },
               onPlay = { uri, title -> navController.navigate(PlayerRoute(directUri = uri, title = title)) },
+              onOpenImage = { uri, title, mime ->
+                mediaForImageViewer =
+                  MediaEntryEntity(
+                    uri = uri,
+                    title = title,
+                    folderName = "Private",
+                    mimeType = mime,
+                    isImage = true,
+                    fileSizeBytes = 0L,
+                  )
+              },
               onBack = { navController.popBackStack() },
             )
           }

@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.combinedClickable
 import android.net.Uri
 import android.os.Environment
 import android.os.StatFs
@@ -137,12 +141,24 @@ private fun Thumb(uri: String, isVideo: Boolean, modifier: Modifier = Modifier) 
 
 // ---- Private folder ------------------------------------------------------------------------------
 
+private enum class VaultKind(val label: String) { ALL("All"), VIDEO("Videos"), AUDIO("Music"), PHOTO("Photos"), OTHER("Other") }
+
+private fun vaultKind(name: String): VaultKind =
+  when (name.substringAfterLast('.', "").lowercase()) {
+    "mp4", "mkv", "webm", "avi", "mov", "3gp", "flv", "wmv", "ts", "m4v", "mpg", "mpeg" -> VaultKind.VIDEO
+    "mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "amr", "wma" -> VaultKind.AUDIO
+    "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic" -> VaultKind.PHOTO
+    else -> VaultKind.OTHER
+  }
+
+@kotlin.OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun PrivateFolderScreen(
   hasPin: Boolean,
   verify: (String) -> Boolean,
   onSetPin: (String) -> Unit,
   onPlay: (uri: String, title: String) -> Unit,
+  onOpenImage: (uri: String, title: String, mime: String) -> Unit,
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -151,6 +167,11 @@ fun PrivateFolderScreen(
   var unlocked by remember { mutableStateOf(false) }
   var version by remember { mutableIntStateOf(0) }
   var entries by remember { mutableStateOf(emptyList<PrivateVault.Entry>()) }
+  var filter by remember { mutableStateOf(VaultKind.ALL) }
+  var selected by remember { mutableStateOf(setOf<String>()) }
+  var renameTarget by remember { mutableStateOf<PrivateVault.Entry?>(null) }
+  var confirmDelete by remember { mutableStateOf(false) }
+  var changePin by remember { mutableStateOf(false) }
 
   LaunchedEffect(unlocked, version) {
     if (unlocked) entries = withContext(Dispatchers.IO) { PrivateVault.list(context) }
@@ -173,71 +194,224 @@ fun PrivateFolderScreen(
       }
     }
 
+  val shown = entries.filter { filter == VaultKind.ALL || vaultKind(it.name) == filter }
+  val selectedEntries = entries.filter { it.name in selected }
+  val selecting = selected.isNotEmpty()
+
+  fun open(entry: PrivateVault.Entry) {
+    when (vaultKind(entry.name)) {
+      VaultKind.PHOTO ->
+        onOpenImage(
+          entry.uriString,
+          entry.name,
+          android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(entry.name.substringAfterLast('.', "").lowercase()) ?: "image/*",
+        )
+      VaultKind.VIDEO, VaultKind.AUDIO -> onPlay(entry.uriString, entry.name)
+      else ->
+        runCatching {
+          val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", entry.file)
+          context.startActivity(
+            Intent(Intent.ACTION_VIEW)
+              .setDataAndType(uri, "*/*")
+              .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+          )
+        }.onFailure { Toast.makeText(context, "No app can open this file", Toast.LENGTH_SHORT).show() }
+    }
+  }
+
   Column(modifier = modifier.fillMaxSize()) {
     ScreenTopBar(
-      title = "Private Folder",
-      onBack = onBack,
+      title = if (selecting) "${selected.size} selected" else "Private Folder",
+      subtitle = if (unlocked && !selecting) "${entries.size} files • ${formatFileSize(entries.sumOf { it.sizeBytes }).ifEmpty { "0 B" }}" else null,
+      onBack = { if (selecting) selected = emptySet() else onBack() },
       actions = {
-        if (unlocked) {
-          TextButton(onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.testTag("private_add")) {
-            Text("Add files")
+        val c = com.example.ui.components.heroContentColor()
+        if (unlocked && !selecting) {
+          IconButton(onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.testTag("private_add")) {
+            Icon(Icons.Default.Add, "Add files", tint = c)
           }
+          IconButton(onClick = { changePin = true }) { Icon(Icons.Outlined.Lock, "Change PIN", tint = c) }
         }
       },
     )
     if (!unlocked) {
       PinGate(hasPin = hasPin, verify = verify, onSetPin = onSetPin, onUnlocked = { unlocked = true })
-    } else if (entries.isEmpty()) {
-      EmptyState(
-        Icons.Outlined.Lock,
-        "Nothing hidden yet",
-        "Add videos, music or photos. They are moved into the app's private storage, so other apps and the gallery cannot see them.",
-      )
     } else {
-      LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxSize(),
+      Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        items(entries, key = { it.name }) { entry ->
-          Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(14.dp), shadowElevation = 1.dp) {
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
-              verticalAlignment = Alignment.CenterVertically,
+        VaultKind.entries.forEach { k ->
+          val n = if (k == VaultKind.ALL) entries.size else entries.count { vaultKind(it.name) == k }
+          androidx.compose.material3.FilterChip(
+            selected = filter == k,
+            onClick = { filter = k },
+            label = { Text("${k.label} $n") },
+          )
+        }
+      }
+      if (shown.isEmpty()) {
+        EmptyState(
+          Icons.Outlined.Lock,
+          if (entries.isEmpty()) "Nothing hidden yet" else "No ${filter.label.lowercase()} here",
+          "Tap + to add videos, music or photos. They move into the app's private storage, so other apps and the gallery cannot see them.",
+          modifier = Modifier.weight(1f),
+        )
+      } else {
+        LazyColumn(
+          contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+          modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) {
+          items(shown, key = { it.name }) { entry ->
+            val isSel = entry.name in selected
+            val kind = vaultKind(entry.name)
+            Surface(
+              color = if (isSel) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
+              shape = RoundedCornerShape(18.dp),
+              modifier =
+                Modifier.fillMaxWidth()
+                  .clip(RoundedCornerShape(18.dp))
+                  .border(1.dp, if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
+                  .combinedClickable(
+                    onClick = { if (selecting) selected = if (isSel) selected - entry.name else selected + entry.name else open(entry) },
+                    onLongClick = { selected = selected + entry.name },
+                  ),
             ) {
-              Column(modifier = Modifier.weight(1f)) {
-                Text(entry.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                InfoText(formatFileSize(entry.sizeBytes).ifEmpty { "0 B" })
-              }
-              IconButton(onClick = { onPlay(entry.uriString, entry.name) }) { Icon(Icons.Default.PlayArrow, "Play") }
-              IconButton(
-                onClick = {
-                  scope.launch {
-                    val ok = PrivateVault.export(context, entry)
-                    version++
-                    Toast.makeText(
-                      context,
-                      if (ok) "Restored to Download/Encodal" else "Restore needs Android 10 or newer",
-                      Toast.LENGTH_SHORT,
-                    ).show()
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                Box(Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                  if (kind == VaultKind.VIDEO || kind == VaultKind.PHOTO) {
+                    Thumb(entry.uriString, kind == VaultKind.VIDEO, Modifier.fillMaxSize())
+                  } else {
+                    Icon(
+                      if (kind == VaultKind.AUDIO) Icons.Outlined.MusicNote else Icons.Outlined.FolderOpen,
+                      null,
+                      modifier = Modifier.align(Alignment.Center),
+                      tint = MaterialTheme.colorScheme.primary,
+                    )
                   }
                 }
-              ) {
-                Icon(Icons.Outlined.FileDownload, "Take out of private folder")
-              }
-              IconButton(
-                onClick = {
-                  PrivateVault.delete(entry)
-                  version++
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(entry.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                  InfoText("${kind.label.removeSuffix("s")} • ${formatFileSize(entry.sizeBytes).ifEmpty { "0 B" }}")
                 }
-              ) {
-                Icon(Icons.Outlined.Delete, "Delete")
+                if (selecting) {
+                  androidx.compose.material3.Checkbox(checked = isSel, onCheckedChange = null)
+                } else {
+                  IconButton(onClick = { renameTarget = entry }) { Icon(Icons.Outlined.Edit, "Rename") }
+                }
               }
             }
           }
         }
       }
+      if (selecting) {
+        Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+          ) {
+            TextButton(onClick = { selected = shown.map { it.name }.toSet() }) { Text("Select all") }
+            TextButton(
+              onClick = {
+                scope.launch {
+                  var ok = 0
+                  selectedEntries.forEach { if (PrivateVault.export(context, it)) ok++ }
+                  selected = emptySet()
+                  version++
+                  Toast.makeText(
+                    context,
+                    if (ok > 0) "Restored $ok to Download/Encodal" else "Restore needs Android 10 or newer",
+                    Toast.LENGTH_SHORT,
+                  ).show()
+                }
+              }
+            ) { Text("Take out") }
+            TextButton(onClick = { confirmDelete = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+          }
+        }
+      }
     }
+  }
+
+  renameTarget?.let { t ->
+    var name by remember(t) { mutableStateOf(t.name) }
+    androidx.compose.material3.AlertDialog(
+      onDismissRequest = { renameTarget = null },
+      title = { Text("Rename") },
+      text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            val ok = PrivateVault.rename(context, t, name)
+            renameTarget = null
+            version++
+            if (!ok) Toast.makeText(context, "Could not rename (name in use?)", Toast.LENGTH_SHORT).show()
+          }
+        ) { Text("OK") }
+      },
+      dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } },
+    )
+  }
+  if (confirmDelete) {
+    androidx.compose.material3.AlertDialog(
+      onDismissRequest = { confirmDelete = false },
+      title = { Text("Delete ${selected.size} file(s)?") },
+      text = { Text("They will be removed permanently.") },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            selectedEntries.forEach { PrivateVault.delete(it) }
+            selected = emptySet()
+            confirmDelete = false
+            version++
+          }
+        ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+      },
+      dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+    )
+  }
+  if (changePin) {
+    var oldPin by remember { mutableStateOf("") }
+    var newPin by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf<String?>(null) }
+    androidx.compose.material3.AlertDialog(
+      onDismissRequest = { changePin = false },
+      title = { Text("Change PIN") },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          OutlinedTextField(
+            value = oldPin, onValueChange = { oldPin = it.filter(Char::isDigit).take(8); err = null },
+            label = { Text("Current PIN") }, singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+          )
+          OutlinedTextField(
+            value = newPin, onValueChange = { newPin = it.filter(Char::isDigit).take(8); err = null },
+            label = { Text("New PIN (4+ digits)") }, singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+          )
+          err?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        }
+      },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            when {
+              !verify(oldPin) -> err = "Current PIN is wrong"
+              newPin.length < 4 -> err = "Use at least 4 digits"
+              else -> { onSetPin(newPin); changePin = false; Toast.makeText(context, "PIN changed", Toast.LENGTH_SHORT).show() }
+            }
+          }
+        ) { Text("Save") }
+      },
+      dismissButton = { TextButton(onClick = { changePin = false }) { Text("Cancel") } },
+    )
   }
 }
 
