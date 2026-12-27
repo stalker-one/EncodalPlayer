@@ -306,6 +306,7 @@ fun PlayerScreen(
       onSeekTo = { viewModel.seekTo(it) },
       onTogglePlayPause = { viewModel.togglePlayPause() },
       onGestureActiveChanged = { isGestureActive = it },
+      onHoldSpeedChanged = { viewModel.setHoldSpeed(it) },
     )
 
     // Custom Compose Subtitle Overlay
@@ -902,13 +903,6 @@ private fun PlayerHud(
       }
       val iconRow: @Composable () -> Unit = {
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        HudTime(
-          positionFlow = viewModel.positionFlow,
-          fallbackDurationMs = uiState.durationMs,
-          isScrubbing = isScrubbing,
-          scrubPositionMs = scrubPositionMs,
-          modifier = Modifier.clickable { viewModel.toggleRemainingTime() },
-        )
         Row(
           Modifier.weight(1f).horizontalScroll(rememberScrollState(), reverseScrolling = true),
           horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
@@ -1127,24 +1121,6 @@ private fun HudSeekLine(
   )
 }
 
-@Composable
-private fun HudTime(
-  positionFlow: kotlinx.coroutines.flow.StateFlow<com.example.ui.viewmodel.PlaybackPosition>,
-  fallbackDurationMs: Long,
-  isScrubbing: Boolean,
-  scrubPositionMs: Long,
-  modifier: Modifier = Modifier,
-) {
-  val position by positionFlow.collectAsStateWithLifecycle()
-  val total = if (position.durationMs > 0L) position.durationMs else fallbackDurationMs
-  val shown = if (isScrubbing) scrubPositionMs else position.positionMs
-  Text(
-    "${formatDuration(shown)} / ${formatDuration(total)}",
-    style = MaterialTheme.typography.labelLarge,
-    color = Color.White,
-    modifier = modifier.padding(end = 8.dp),
-  )
-}
 
 private fun shareCurrent(context: android.content.Context, entry: com.example.data.local.MediaEntryEntity?) {
   entry ?: return

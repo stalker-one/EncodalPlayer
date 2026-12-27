@@ -216,6 +216,8 @@ class TransferViewModel(private val app: Application) : ViewModel() {
         timestamp = System.currentTimeMillis(),
         success = success,
         avgSpeedBytesPerSecond = if (success) (file.totalBytes / seconds).toLong() else 0L,
+        uri = file.uri.orEmpty(),
+        mimeType = file.mimeType,
       )
     )
   }
@@ -473,6 +475,7 @@ class TransferViewModel(private val app: Application) : ViewModel() {
                             target.name, target.host, HistoryDirection.SENT, item.name,
                             item.sizeBytes, System.currentTimeMillis(), true,
                             (bytesCounter.get() / seconds / targets.size).toLong(),
+                            item.uri.toString(), item.mimeType,
                           )
                         )
                       },

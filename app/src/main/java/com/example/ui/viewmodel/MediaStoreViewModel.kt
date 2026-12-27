@@ -36,6 +36,8 @@ sealed interface MediaStoreLoadState {
 data class MediaStoreUiState(
   val loadState: MediaStoreLoadState = MediaStoreLoadState.Loading,
   val folders: List<DeviceMediaFolder> = emptyList(),
+  /** Every folder incl. images, ignoring the hide-images rule (used by File Transfer). */
+  val allFolders: List<DeviceMediaFolder> = emptyList(),
   val selectedFolderBucketId: String? = null,
   val selectedFolder: DeviceMediaFolder? = null,
   val selectedFolderFiles: List<DeviceMediaFile> = emptyList(),
@@ -165,6 +167,7 @@ class MediaStoreViewModel(
         MediaStoreUiState(
           loadState = currentLoadState,
           folders = visibleFolders,
+          allFolders = (currentLoadState as? MediaStoreLoadState.Success)?.folders.orEmpty(),
           selectedFolderBucketId = activeFolder?.bucketId,
           selectedFolder = activeFolder,
           selectedFolderFiles = folderFiles,

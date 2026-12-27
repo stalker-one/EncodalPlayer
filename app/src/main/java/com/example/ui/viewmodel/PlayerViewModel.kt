@@ -932,6 +932,18 @@ class PlayerViewModel(
     }
   }
 
+  private var speedBeforeHold = 1f
+
+  /** Press-and-hold on the video: 2x while held, previous speed restored on release. */
+  fun setHoldSpeed(active: Boolean) {
+    if (active) {
+      speedBeforeHold = _uiState.value.playbackSpeed
+      controller?.setPlaybackSpeed(2f)
+    } else {
+      controller?.setPlaybackSpeed(speedBeforeHold)
+    }
+  }
+
   fun setPlaybackSpeed(speed: Float) {
     val clamped = speed.coerceIn(0.25f, 4.0f)
     controller?.setPlaybackSpeed(clamped)

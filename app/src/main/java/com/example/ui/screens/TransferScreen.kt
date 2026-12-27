@@ -279,7 +279,15 @@ fun TransferScreen(
             if (onOpenReceived?.invoke(f) != true) openReceivedExternally(context, f)
           },
         )
-      TransferMode.HISTORY -> historySection(state, viewModel)
+      TransferMode.HISTORY ->
+        historySection(state, viewModel) { e ->
+          val f =
+            IncomingFile(
+              id = 0L, name = e.fileName, totalBytes = e.sizeBytes,
+              uri = e.uri.ifBlank { null }, mimeType = e.mimeType.ifBlank { "application/octet-stream" },
+            )
+          if (onOpenReceived?.invoke(f) != true) openReceivedExternally(context, f)
+        }
     }
   }
   }
@@ -790,6 +798,7 @@ private fun shareViaBluetooth(context: android.content.Context, uris: List<Uri>)
 private fun androidx.compose.foundation.lazy.LazyListScope.historySection(
   state: TransferUiState,
   viewModel: TransferViewModel,
+  onOpenEntry: (HistoryEntry) -> Unit,
 ) {
   if (state.history.isEmpty()) {
     item {
@@ -819,12 +828,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.historySection(
     }
   }
   val groups = state.history.groupBy { it.deviceKey }.values.toList()
-  items(groups, key = { it.first().deviceKey }) { entries -> HistoryDeviceCard(entries) { viewModel.clearHistory(entries.first().deviceKey) } }
+  items(groups, key = { it.first().deviceKey }) { entries -> HistoryDeviceCard(entries, onOpenEntry) { viewModel.clearHistory(entries.first().deviceKey) } }
 }
 
 @Composable
-private fun HistoryDeviceCard(entries: List<HistoryEntry>, onClear: () -> Unit) {
+private fun HistoryDeviceCard(entries: List<HistoryEntry>, onOpenEntry: (HistoryEntry) -> Unit, onClear: () -> Unit) {
   val first = entries.first()
+  var detail by remember { mutableStateOf<HistoryEntry?>(null) }
   val formatter = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
   Surface(
     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -850,7 +860,11 @@ private fun HistoryDeviceCard(entries: List<HistoryEntry>, onClear: () -> Unit) 
         IconButton(onClick = onClear) { Icon(Icons.Default.Close, contentDescription = "Clear this device") }
       }
       entries.take(30).forEach { e ->
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { detail = e }.padding(vertical = 4.dp),
+        ) {
           Icon(
             if (e.direction == HistoryDirection.SENT) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
             contentDescription = if (e.direction == HistoryDirection.SENT) "Sent" else "Received",
@@ -874,6 +888,28 @@ private fun HistoryDeviceCard(entries: List<HistoryEntry>, onClear: () -> Unit) 
         }
       }
     }
+  }
+  detail?.let { e ->
+    androidx.compose.material3.AlertDialog(
+      onDismissRequest = { detail = null },
+      title = { Text(e.fileName, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Text("${if (e.direction == HistoryDirection.SENT) "Sent to" else "Received from"}: ${e.deviceName.ifBlank { e.deviceAddress }}")
+          Text("Size: ${formatFileSize(e.sizeBytes).ifEmpty { "0 B" }}")
+          Text("When: ${formatter.format(Date(e.timestamp))}")
+          Text("Status: ${if (e.success) "Completed" else "Failed"}")
+          if (e.success && e.avgSpeedBytesPerSecond > 0) Text("Speed: ${speedLabel(e.avgSpeedBytesPerSecond)}")
+          if (e.mimeType.isNotBlank()) Text("Type: ${e.mimeType}")
+        }
+      },
+      confirmButton = {
+        if (e.success && e.uri.isNotBlank()) {
+          androidx.compose.material3.TextButton(onClick = { detail = null; onOpenEntry(e) }) { Text("Open") }
+        }
+      },
+      dismissButton = { androidx.compose.material3.TextButton(onClick = { detail = null }) { Text("Close") } },
+    )
   }
 }
 
