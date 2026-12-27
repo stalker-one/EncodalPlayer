@@ -69,7 +69,7 @@ data class PlayerSettings(
   val accentColor: Long = 0L,
   /** Multiplies every text size in the app (1.0 = system size). */
   val fontScale: Float = 0.92f,
-  val uiScale: Float = 1f,
+  val uiScale: Float = 0.75f,
   /** One of default, grotesk, mono, serif, sans, cursive. */
   val fontFamilyKey: String = "default",
   // List / view options dialog
@@ -204,7 +204,7 @@ class PlayerPreferences(private val context: Context) {
             ?: ThemeMode.ADAPTIVE,
         accentColor = prefs[Keys.ACCENT_COLOR] ?: 0L,
         fontScale = prefs[Keys.FONT_SCALE] ?: 0.92f,
-        uiScale = prefs[Keys.UI_SCALE] ?: 1f,
+        uiScale = prefs[Keys.UI_SCALE] ?: 0.75f,
         fontFamilyKey = prefs[Keys.FONT_FAMILY] ?: "default",
         listViewMode =
           ListViewMode.entries.firstOrNull { it.name == prefs[Keys.LIST_VIEW_MODE] }

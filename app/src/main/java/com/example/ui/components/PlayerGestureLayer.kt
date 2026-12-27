@@ -61,6 +61,7 @@ import com.example.util.formatSignedDelta
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 enum class PlayerGestureMode {
   NONE,
@@ -150,7 +151,10 @@ fun PlayerGestureLayer(
   onTogglePlayPause: () -> Unit,
   onGestureActiveChanged: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
+  onHoldSpeedChanged: (Boolean) -> Unit = {},
 ) {
+  val holdScope = androidx.compose.runtime.rememberCoroutineScope()
+  var holdingFast by remember { mutableStateOf(false) }
   val context = LocalContext.current
   val activity = context as? Activity
   val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
@@ -180,6 +184,21 @@ fun PlayerGestureLayer(
           .testTag("player_gesture_surface")
           .pointerInput(isLocked, doubleTapSeekSeconds, containerWidthPx) {
             detectTapGestures(
+              onPress = {
+                if (isLocked) return@detectTapGestures
+                val job =
+                  holdScope.launch {
+                    delay(450L)
+                    holdingFast = true
+                    onHoldSpeedChanged(true)
+                  }
+                tryAwaitRelease()
+                job.cancel()
+                if (holdingFast) {
+                  holdingFast = false
+                  onHoldSpeedChanged(false)
+                }
+              },
               onTap = { onSingleTap() },
               onDoubleTap = { offset ->
                 if (isLocked) return@detectTapGestures
@@ -366,6 +385,21 @@ fun PlayerGestureLayer(
             color = Color.White,
           )
         }
+      }
+    }
+
+    if (holdingFast) {
+      Surface(
+        color = Color.Black.copy(alpha = 0.75f),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.align(Alignment.TopCenter).padding(top = 72.dp),
+      ) {
+        Text(
+          "▶▶  2x",
+          color = Color.White,
+          style = MaterialTheme.typography.titleMedium,
+          modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
       }
     }
 

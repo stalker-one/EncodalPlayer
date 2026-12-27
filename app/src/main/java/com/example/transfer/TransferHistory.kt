@@ -15,6 +15,8 @@ data class HistoryEntry(
   val timestamp: Long,
   val success: Boolean,
   val avgSpeedBytesPerSecond: Long,
+  val uri: String = "",
+  val mimeType: String = "",
 ) {
   /** Entries from the same device are grouped by address (names can repeat or change). */
   val deviceKey: String
@@ -41,6 +43,8 @@ class TransferHistoryStore(context: Context) {
             timestamp = o.optLong("t"),
             success = o.optBoolean("ok", true),
             avgSpeedBytesPerSecond = o.optLong("v"),
+            uri = o.optString("u"),
+            mimeType = o.optString("m"),
           )
         }
       }
@@ -75,6 +79,8 @@ class TransferHistoryStore(context: Context) {
           .put("t", e.timestamp)
           .put("ok", e.success)
           .put("v", e.avgSpeedBytesPerSecond)
+          .put("u", e.uri)
+          .put("m", e.mimeType)
       )
     }
     prefs.edit().putString(KEY, array.toString()).apply()

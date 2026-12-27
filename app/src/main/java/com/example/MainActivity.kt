@@ -1102,7 +1102,7 @@ private fun EncodalAppShell(
 
           composable<TransferPickRoute> {
             com.example.ui.screens.SelectFilesScreen(
-              folders = mediaStoreState.folders,
+              folders = mediaStoreState.allFolders,
               onBack = { navController.popBackStack() },
               onNext = { uris ->
                 pendingTransferUris = uris
