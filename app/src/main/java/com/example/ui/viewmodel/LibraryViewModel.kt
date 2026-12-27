@@ -487,6 +487,10 @@ class LibraryViewModel(
     viewModelScope.launch { preferences.setSeekGesture(enabled) }
   }
 
+  fun setPlayerStyle(style: String) {
+    viewModelScope.launch { preferences.setPlayerStyle(style) }
+  }
+
   fun setShowImages(enabled: Boolean) {
     viewModelScope.launch { preferences.setShowImages(enabled) }
   }

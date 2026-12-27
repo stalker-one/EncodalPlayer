@@ -43,6 +43,8 @@ data class MediaTarget(
   val isVideo: Boolean,
   val isDevice: Boolean,
   val isFavorite: Boolean = false,
+  /** The library row behind this menu, when there is one (needed for Favorites / Playlists). */
+  val entry: MediaEntryEntity? = null,
 )
 
 fun mediaTargetOf(entry: MediaEntryEntity) =
@@ -54,6 +56,7 @@ fun mediaTargetOf(entry: MediaEntryEntity) =
     isVideo = !entry.isAudioOnly && !entry.isImage && !entry.isStream,
     isDevice = false,
     isFavorite = entry.isFavorite,
+    entry = entry,
   )
 
 fun mediaTargetOf(file: DeviceMediaFile) =

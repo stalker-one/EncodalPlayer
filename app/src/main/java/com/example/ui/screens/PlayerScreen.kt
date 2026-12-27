@@ -730,6 +730,14 @@ private fun PlayerHud(
   val context = LocalContext.current
   var toolsMenu by remember { mutableStateOf(false) }
   var decoderMenu by remember { mutableStateOf(false) }
+  val style = uiState.settings.playerStyle
+  val accent =
+    when (style) {
+      "YOUTUBE" -> Color(0xFFFF2D2D)
+      "VLC" -> Color(0xFFFF8A00)
+      else -> HudCyan
+    }
+  val circleBg = if (style == "YOUTUBE") Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)) else Modifier
 
   Box(Modifier.fillMaxSize()) {
     // Top bar: back | centered title | share + settings
@@ -742,7 +750,7 @@ private fun PlayerHud(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       IconButton(onClick = onBack, modifier = Modifier.size(40.dp).testTag("player_back_btn")) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.cd_back), tint = HudCyan)
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.cd_back), tint = accent)
       }
       Column(Modifier.weight(1f).padding(horizontal = 4.dp).clipToBounds()) {
         Text(
@@ -757,21 +765,21 @@ private fun PlayerHud(
           Text(
             "Sleep in ${formatDuration(uiState.sleepTimerSecondsLeft * 1000L)}",
             style = MaterialTheme.typography.labelSmall,
-            color = HudCyan,
+            color = accent,
           )
         }
       }
       Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { onOpenSheet(ActiveSheet.SUBTITLES) }, modifier = Modifier.size(36.dp).testTag("player_subtitles_btn")) {
-          Icon(Icons.Default.ClosedCaption, "Subtitles", tint = if (uiState.subtitlesEnabled) HudCyan else Color.White)
+          Icon(Icons.Default.ClosedCaption, "Subtitles", tint = if (uiState.subtitlesEnabled) accent else Color.White)
         }
         Box {
           Text(
             uiState.decoderBadge,
             style = MaterialTheme.typography.labelSmall,
-            color = HudCyan,
+            color = accent,
             modifier = Modifier.padding(horizontal = 1.dp)
-              .border(1.dp, HudCyan, RoundedCornerShape(4.dp))
+              .border(1.dp, accent, RoundedCornerShape(4.dp))
               .clip(RoundedCornerShape(4.dp))
               .clickable { decoderMenu = true }
               .padding(horizontal = 6.dp, vertical = 3.dp)
@@ -787,11 +795,11 @@ private fun PlayerHud(
           }
         }
         IconButton(onClick = { shareCurrent(context, uiState.currentEntry) }, modifier = Modifier.size(36.dp)) {
-          Icon(Icons.Default.Share, "Share", tint = HudCyan)
+          Icon(Icons.Default.Share, "Share", tint = accent)
         }
         Box {
           IconButton(onClick = { toolsMenu = true }, modifier = Modifier.size(36.dp).testTag("player_more_btn")) {
-            Icon(Icons.Default.Settings, "Tools", tint = HudCyan)
+            Icon(Icons.Default.Settings, "Tools", tint = accent)
           }
           DropdownMenu(expanded = toolsMenu, onDismissRequest = { toolsMenu = false }) {
             DropdownMenuItem(
@@ -840,7 +848,7 @@ private fun PlayerHud(
           }
         }
         IconButton(onClick = onMoreActions, modifier = Modifier.size(36.dp).testTag("player_actions_btn")) {
-          Icon(Icons.Default.MoreVert, "More actions", tint = HudCyan)
+          Icon(Icons.Default.MoreVert, "More actions", tint = accent)
         }
       }
     }
@@ -848,17 +856,17 @@ private fun PlayerHud(
     // Left: volume bar, right: brightness bar
 
     // Center transport: 10s back | prev | play | next | 10s forward
-    Row(
+    if (style != "VLC") Row(
       Modifier.align(Alignment.Center),
       horizontalArrangement = Arrangement.spacedBy(14.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      IconButton(onClick = { viewModel.playPrevious() }, modifier = Modifier.size(44.dp).testTag("player_prev_btn")) {
+      IconButton(onClick = { viewModel.playPrevious() }, modifier = circleBg.size(44.dp).testTag("player_prev_btn")) {
         Icon(Icons.Default.SkipPrevious, stringResource(R.string.cd_previous), tint = Color.White, modifier = Modifier.size(32.dp))
       }
       IconButton(
         onClick = { viewModel.togglePlayPause() },
-        modifier = Modifier.size(72.dp).testTag("player_play_pause_btn"),
+        modifier = circleBg.size(72.dp).testTag("player_play_pause_btn"),
       ) {
         Icon(
           if (uiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -867,7 +875,7 @@ private fun PlayerHud(
           modifier = Modifier.size(64.dp),
         )
       }
-      IconButton(onClick = { viewModel.playNext() }, modifier = Modifier.size(44.dp).testTag("player_next_btn")) {
+      IconButton(onClick = { viewModel.playNext() }, modifier = circleBg.size(44.dp).testTag("player_next_btn")) {
         Icon(Icons.Default.SkipNext, stringResource(R.string.cd_next), tint = Color.White, modifier = Modifier.size(32.dp))
       }
     }
@@ -880,6 +888,7 @@ private fun PlayerHud(
         .windowInsetsPadding(WindowInsets.safeDrawing)
         .padding(horizontal = 16.dp, vertical = 6.dp),
     ) {
+      val seekLine: @Composable () -> Unit = {
       HudSeekLine(
         positionFlow = viewModel.positionFlow,
         fallbackDurationMs = uiState.durationMs,
@@ -887,7 +896,10 @@ private fun PlayerHud(
         scrubPositionMs = scrubPositionMs,
         onScrub = onScrub,
         onScrubFinished = onScrubFinished,
+        accent = accent,
       )
+      }
+      val iconRow: @Composable () -> Unit = {
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         HudTime(
           positionFlow = viewModel.positionFlow,
@@ -904,20 +916,20 @@ private fun PlayerHud(
           Text(
             String.format(Locale.US, "%.2gx", uiState.playbackSpeed),
             style = MaterialTheme.typography.labelLarge,
-            color = if (abs(uiState.playbackSpeed - 1f) > 0.02f) HudCyan else Color.White,
+            color = if (abs(uiState.playbackSpeed - 1f) > 0.02f) accent else Color.White,
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onOpenSheet(ActiveSheet.SPEED) }
               .padding(horizontal = 8.dp, vertical = 8.dp).testTag("mx_speed_btn"),
           )
           HudIcon(
             if (uiState.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
             "Loop",
-            if (uiState.repeatMode != Player.REPEAT_MODE_OFF) HudCyan else Color.White,
+            if (uiState.repeatMode != Player.REPEAT_MODE_OFF) accent else Color.White,
             "mx_repeat_btn",
           ) { viewModel.cycleRepeatMode() }
           HudIcon(
             Icons.Default.Headphones,
             "Background audio",
-            if (uiState.backgroundPlayEnabled) HudCyan else Color.White,
+            if (uiState.backgroundPlayEnabled) accent else Color.White,
             "mx_bg_audio_btn",
           ) { viewModel.toggleBackgroundPlay() }
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) {
@@ -936,17 +948,52 @@ private fun PlayerHud(
           HudIcon(
             Icons.Default.Fullscreen,
             "Aspect: ${uiState.aspectMode.label}",
-            if (uiState.aspectMode != AspectMode.FIT) HudCyan else Color.White,
+            if (uiState.aspectMode != AspectMode.FIT) accent else Color.White,
             "mx_aspect_btn",
           ) { viewModel.cycleAspectMode() }
           HudIcon(Icons.Default.LockOpen, "Lock", Color.White, "mx_lock_btn") { viewModel.toggleLock() }
           HudIcon(
             Icons.Default.ScreenRotation,
             "Rotate",
-            if (uiState.isLandscape) HudCyan else Color.White,
+            if (uiState.isLandscape) accent else Color.White,
             "mx_rotate_btn",
           ) { viewModel.toggleOrientationFlag() }
         }
+      }
+      }
+      val vlcRow: @Composable () -> Unit = {
+        Row(
+          Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          HudIcon(Icons.Default.LockOpen, "Lock", Color.White, "mx_lock_btn") { viewModel.toggleLock() }
+          HudIcon(Icons.Default.Audiotrack, "Audio track", Color.White, "vlc_audio_btn") { onOpenSheet(ActiveSheet.AUDIO) }
+          HudIcon(Icons.Default.ClosedCaption, "Subtitles", Color.White, "vlc_subs_btn") { onOpenSheet(ActiveSheet.SUBTITLES) }
+          HudIcon(Icons.Default.SkipPrevious, "Previous", Color.White, "player_prev_btn") { viewModel.playPrevious() }
+          IconButton(
+            onClick = { viewModel.togglePlayPause() },
+            modifier = Modifier.size(52.dp).clip(CircleShape).background(accent).testTag("player_play_pause_btn"),
+          ) {
+            Icon(if (uiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "Play/Pause", tint = Color.White, modifier = Modifier.size(32.dp))
+          }
+          HudIcon(Icons.Default.SkipNext, "Next", Color.White, "player_next_btn") { viewModel.playNext() }
+          Text(
+            String.format(Locale.US, "%.2gx", uiState.playbackSpeed),
+            style = MaterialTheme.typography.labelLarge,
+            color = if (abs(uiState.playbackSpeed - 1f) > 0.02f) accent else Color.White,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onOpenSheet(ActiveSheet.SPEED) }.padding(8.dp).testTag("mx_speed_btn"),
+          )
+          HudIcon(Icons.Default.Fullscreen, "Aspect", if (uiState.aspectMode != AspectMode.FIT) accent else Color.White, "mx_aspect_btn") { viewModel.cycleAspectMode() }
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) {
+            HudIcon(Icons.Default.PictureInPictureAlt, "Picture in picture", Color.White, "mx_pip_btn") { enterPip(activity) }
+          }
+        }
+      }
+      when (style) {
+        "YOUTUBE" -> { iconRow(); seekLine() }
+        "VLC" -> { seekLine(); vlcRow() }
+        else -> { seekLine(); iconRow() }
       }
     }
   }
@@ -1055,6 +1102,7 @@ private fun HudSeekLine(
   scrubPositionMs: Long,
   onScrub: (Long) -> Unit,
   onScrubFinished: () -> Unit,
+  accent: Color = HudCyan,
 ) {
   val position by positionFlow.collectAsStateWithLifecycle()
   val total = (if (position.durationMs > 0L) position.durationMs else fallbackDurationMs).coerceAtLeast(1L)
@@ -1065,13 +1113,13 @@ private fun HudSeekLine(
     onValueChangeFinished = onScrubFinished,
     valueRange = 0f..total.toFloat(),
     thumb = {
-      Box(Modifier.size(14.dp).clip(CircleShape).background(HudCyan))
+      Box(Modifier.size(14.dp).clip(CircleShape).background(accent))
     },
     track = { state ->
       val frac =
         if (state.valueRange.endInclusive > 0f) (state.value / state.valueRange.endInclusive).coerceIn(0f, 1f) else 0f
       Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.25f))) {
-        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(HudCyan))
+        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(accent))
       }
     },
     modifier = Modifier.fillMaxWidth().height(24.dp).testTag("player_seekbar"),
