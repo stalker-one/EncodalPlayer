@@ -183,7 +183,7 @@ class PlayerPreferences(private val context: Context) {
         volumeGestureEnabled = prefs[Keys.VOLUME_GESTURE] ?: true,
         seekGestureEnabled = prefs[Keys.SEEK_GESTURE] ?: true,
         backgroundPlayEnabled = prefs[Keys.BACKGROUND_PLAY] ?: false,
-        showImages = prefs[Keys.SHOW_IMAGES] ?: false,
+        showImages = false, // Encodal is a video/music player: photos are never listed
         autoPlayNext = prefs[Keys.AUTO_PLAY_NEXT] ?: true,
         subtitleFontSizeSp = prefs[Keys.SUBTITLE_FONT_SIZE] ?: 18f,
         useDarkTheme = prefs[Keys.USE_DARK_THEME] ?: true,

@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -122,18 +124,36 @@ fun ViewOptionsDialog(
   var draft by remember { mutableStateOf(initial) }
   var fieldsOpen by remember { mutableStateOf(true) }
   var advancedOpen by remember { mutableStateOf(true) }
-  val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
   // Choices apply when the sheet closes (X or swipe down).
   val close = { onApply(draft) }
 
-  androidx.compose.material3.ModalBottomSheet(
-    onDismissRequest = close,
-    sheetState = sheetState,
-    containerColor = MaterialTheme.colorScheme.surface,
-    shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-  ) {
+  // A plain bottom-aligned dialog instead of a draggable ModalBottomSheet: the sheet's drag physics
+  // fought the inner scroll and made the options jitter/hang on some phones.
+  Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+   Box(
+    modifier =
+      Modifier.fillMaxSize()
+        .clickable(
+          interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+          indication = null,
+          onClick = close,
+        ),
+    contentAlignment = Alignment.BottomCenter,
+   ) {
+    Surface(
+      color = MaterialTheme.colorScheme.surface,
+      shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+      modifier =
+        Modifier.fillMaxWidth()
+          .fillMaxHeight(0.92f)
+          .clickable(
+            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+            indication = null,
+            onClick = {},
+          ),
+    ) {
     Column(
-      modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
+      modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 20.dp, bottom = 24.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
@@ -223,17 +243,10 @@ fun ViewOptionsDialog(
         CheckRow("Recognize .nomedia", draft.recognizeNoMedia) { draft = draft.copy(recognizeNoMedia = it) }
       }
     }
+    }
+   }
   }
 }
-
-private val SortGrid =
-  listOf(
-    LibrarySort.NAME, LibrarySort.RECENT,
-    LibrarySort.PLAYED_TIME, LibrarySort.STATUS,
-    LibrarySort.DURATION, LibrarySort.SIZE,
-    LibrarySort.RESOLUTION, LibrarySort.PATH,
-    LibrarySort.FRAME_RATE, LibrarySort.TYPE,
-  )
 
 @Composable
 private fun CapsLabel(text: String, modifier: Modifier = Modifier) {
