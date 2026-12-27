@@ -48,7 +48,7 @@ data class PlayerSettings(
   val defaultPlaybackSpeed: Float = 1.0f,
   val defaultAspectMode: AspectMode = AspectMode.FIT,
   /** Player look: MX, YOUTUBE or VLC. */
-  val playerStyle: String = "MX",
+  val playerStyle: String = "ENCODAL",
   val resumePlayback: Boolean = true,
   val brightnessGestureEnabled: Boolean = true,
   val volumeGestureEnabled: Boolean = true,
@@ -181,7 +181,7 @@ class PlayerPreferences(private val context: Context) {
         doubleTapSeekSeconds = prefs[Keys.DOUBLE_TAP_SEEK] ?: 10,
         defaultPlaybackSpeed = prefs[Keys.DEFAULT_SPEED] ?: 1.0f,
         defaultAspectMode = aspectMode,
-        playerStyle = prefs[Keys.PLAYER_STYLE] ?: "MX",
+        playerStyle = prefs[Keys.PLAYER_STYLE] ?: "ENCODAL",
         resumePlayback = prefs[Keys.RESUME_PLAYBACK] ?: true,
         brightnessGestureEnabled = prefs[Keys.BRIGHTNESS_GESTURE] ?: true,
         volumeGestureEnabled = prefs[Keys.VOLUME_GESTURE] ?: true,

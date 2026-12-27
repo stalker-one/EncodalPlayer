@@ -4,6 +4,10 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -474,19 +478,14 @@ private fun LocalHeader(
       modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      ActionChip("Media Access", Icons.Default.VerifiedUser, Color(0xFF10B981)) {
-        runCatching {
-          context.startActivity(
-            android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-              .setData(android.net.Uri.parse("package:${context.packageName}"))
-              .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-          )
-        }
-      }
       ActionChip("File Transfer", Icons.Default.Share, Color(0xFF5B6CE0), onOpenTransfer)
+      ActionChip("Playlists", Icons.AutoMirrored.Filled.PlaylistPlay, Color(0xFFEA580C)) { MeNav.open(MeItem.VIDEO_PLAYLISTS) }
+      ActionChip("Private Folder", Icons.Default.Lock, Color(0xFF7C3AED)) { MeNav.open(MeItem.PRIVATE_FOLDER) }
+      ActionChip("Status Saver", Icons.Default.Download, Color(0xFF22C55E)) { MeNav.open(MeItem.STATUS_SAVER) }
+      ActionChip("Music", Icons.Default.MusicNote, Color(0xFFDB2777)) { MeNav.open(MeItem.MUSIC_PLAYER) }
+      ActionChip("Recycle Bin", Icons.Default.Delete, Color(0xFFDC2626)) { MeNav.open(MeItem.RECYCLE_BIN) }
       ActionChip("Add Media", Icons.Default.Add, Color(0xFF10B981), onPickVideos)
       ActionChip("Link Folder", Icons.Default.CreateNewFolder, Color(0xFFF59E0B), onOpenFolder)
-      ActionChip("Stream URL", Icons.Default.Link, Color(0xFFA78BFA), onOpenStreamDialog)
     }
   }
 }

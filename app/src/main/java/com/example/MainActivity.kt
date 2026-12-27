@@ -641,6 +641,22 @@ private fun EncodalAppShell(
     }
   }
 
+  val openMeItem: (MeItem) -> Unit = { item ->
+    when (item) {
+      MeItem.FILE_TRANSFER -> navigateToTab(TransferRoute)
+      MeItem.PRIVATE_FOLDER -> navController.navigate(PrivateRoute) { launchSingleTop = true }
+      MeItem.VIDEO_PLAYLISTS -> navController.navigate(PlaylistsRoute) { launchSingleTop = true }
+      MeItem.MEDIA_MANAGER -> navController.navigate(ManagerRoute) { launchSingleTop = true }
+      MeItem.LOCAL_NETWORK -> navigateToTab(StreamsRoute)
+      MeItem.MUSIC_PLAYER -> navigateToTab(MusicRoute)
+      MeItem.CLOUD_DRIVE -> navController.navigate(CloudRoute) { launchSingleTop = true }
+      MeItem.RECYCLE_BIN -> navController.navigate(BinRoute) { launchSingleTop = true }
+      MeItem.STATUS_SAVER -> navController.navigate(StatusRoute) { launchSingleTop = true }
+      MeItem.POPUP_PLAY -> navController.navigate(PopupRoute) { launchSingleTop = true }
+    }
+  }
+  SideEffect { com.example.ui.screens.MeNav.open = openMeItem }
+
   val openAudio: (com.example.data.repository.DeviceMediaFile) -> Unit = { file ->
     com.example.util.PendingQueue.siblings =
       mediaStoreState.folders.firstOrNull { it.bucketId == file.bucketId }?.audioFiles
@@ -911,6 +927,17 @@ private fun EncodalAppShell(
           composable<StatusRoute> {
             StatusSaverScreen(
               onPlay = { uri, title -> navController.navigate(PlayerRoute(directUri = uri, title = title)) },
+              onOpenImage = { uri, title, mime ->
+                mediaForImageViewer =
+                  MediaEntryEntity(
+                    uri = uri,
+                    title = title,
+                    folderName = "Status",
+                    mimeType = mime,
+                    isImage = true,
+                    fileSizeBytes = 0L,
+                  )
+              },
               onBack = { navController.popBackStack() },
             )
           }
@@ -946,20 +973,7 @@ private fun EncodalAppShell(
 
           composable<MeRoute> {
             MeScreen(
-              onItem = { item ->
-                when (item) {
-                  MeItem.FILE_TRANSFER -> navigateToTab(TransferRoute)
-                  MeItem.PRIVATE_FOLDER -> navController.navigate(PrivateRoute) { launchSingleTop = true }
-                  MeItem.VIDEO_PLAYLISTS -> navController.navigate(PlaylistsRoute) { launchSingleTop = true }
-                  MeItem.MEDIA_MANAGER -> navController.navigate(ManagerRoute) { launchSingleTop = true }
-                  MeItem.LOCAL_NETWORK -> navigateToTab(StreamsRoute)
-                  MeItem.MUSIC_PLAYER -> navigateToTab(MusicRoute)
-                  MeItem.CLOUD_DRIVE -> navController.navigate(CloudRoute) { launchSingleTop = true }
-                  MeItem.RECYCLE_BIN -> navController.navigate(BinRoute) { launchSingleTop = true }
-                  MeItem.STATUS_SAVER -> navController.navigate(StatusRoute) { launchSingleTop = true }
-                  MeItem.POPUP_PLAY -> navController.navigate(PopupRoute) { launchSingleTop = true }
-                }
-              },
+              onItem = openMeItem,
               onAppTheme = { navController.navigate(ThemeRoute) { launchSingleTop = true } },
               onSettings = { navController.navigate(SettingsHomeRoute) { launchSingleTop = true } },
               onLegal = { showLegal = true },

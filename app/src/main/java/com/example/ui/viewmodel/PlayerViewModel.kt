@@ -410,7 +410,14 @@ class PlayerViewModel(
               val m = controller
               if (generation != loadGeneration || m == null || m.isPlaying) return@launch
             }
-            startVideoOnly(generation)
+            // Local file: re-mux it with audio next to the video (what fixes it for good). If that
+            // fails, repairAndPlay falls back to picture-only.
+            val scheme = mc.currentMediaItem?.localConfiguration?.uri?.scheme
+            if (scheme != "http" && scheme != "https" && scheme != "rtsp") {
+              repairAndPlay(auto = true)
+            } else {
+              startVideoOnly(generation)
+            }
             return@launch
           }
         }
@@ -534,7 +541,7 @@ class PlayerViewModel(
   }
 
   /** Re-muxes the current file into a clean interleaved MP4 and plays that copy from the same spot. */
-  fun repairAndPlay() {
+  fun repairAndPlay(auto: Boolean = false) {
     val mc = controller ?: return
     val item = mc.currentMediaItem ?: return
     val uri = item.localConfiguration?.uri ?: return
@@ -559,7 +566,11 @@ class PlayerViewModel(
         }
       _uiState.update { it.copy(repairing = false) }
       if (!ok) {
-        _uiState.update { it.copy(errorMessage = "Could not repair this file. [REPAIR_FAILED]") }
+        if (auto) {
+          startVideoOnly(loadGeneration)
+        } else {
+          _uiState.update { it.copy(errorMessage = "Could not repair this file. [REPAIR_FAILED]") }
+        }
         return@launch
       }
       val c = controller ?: return@launch
@@ -649,6 +660,9 @@ class PlayerViewModel(
     mc.prepare()
     mc.seekTo(index, position)
     mc.play()
+    _uiState.update {
+      it.copy(decoderBadge = when (mode) { com.example.data.local.DecoderMode.HW -> "HW"; com.example.data.local.DecoderMode.SW -> "SW"; else -> "HW+" })
+    }
     showToast("Decoder: ${mode.label}")
   }
 

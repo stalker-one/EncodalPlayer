@@ -734,6 +734,7 @@ private fun PlayerHud(
   val accent =
     when (style) {
       "YOUTUBE" -> Color(0xFFFF2D2D)
+      "MX" -> Color(0xFF2F8CFF)
       "VLC" -> Color(0xFFFF8A00)
       else -> HudCyan
     }
@@ -788,7 +789,7 @@ private fun PlayerHud(
           DropdownMenu(expanded = decoderMenu, onDismissRequest = { decoderMenu = false }) {
             com.example.data.local.DecoderMode.values().forEach { mode ->
               DropdownMenuItem(
-                text = { Text(mode.label + if (mode.label == uiState.decoderBadge) "  \u2713" else "") },
+                text = { Text(mode.label + if ((when (mode) { com.example.data.local.DecoderMode.HW -> "HW"; com.example.data.local.DecoderMode.SW -> "SW"; else -> "HW+" }) == uiState.decoderBadge) "  \u2713" else "") },
                 onClick = { decoderMenu = false; viewModel.switchDecoder(mode) },
               )
             }

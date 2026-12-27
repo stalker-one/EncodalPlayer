@@ -256,12 +256,16 @@ class PlaybackService : MediaSessionService() {
           initializedTimestampMs: Long,
           initializationDurationMs: Long,
         ) {
+          val isSoftware =
+            decoderName.contains("c2.android", ignoreCase = true) ||
+              decoderName.contains("OMX.google", ignoreCase = true) ||
+              decoderName.contains("ffmpeg", ignoreCase = true)
+          val selected = DecoderOverride.mode ?: decoderMode
           val badge =
-            if (decoderName.contains("c2.android", ignoreCase = true) ||
-                decoderName.contains("OMX.google", ignoreCase = true)) {
-              "SW"
-            } else {
-              "HW+"
+            when {
+              isSoftware -> "SW"
+              selected == DecoderMode.HW -> "HW"
+              else -> "HW+"
             }
           PlayerSessionBridge.updateVideoDecoder(badge)
         }

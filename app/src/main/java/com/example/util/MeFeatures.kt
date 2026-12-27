@@ -251,6 +251,44 @@ object StatusSaver {
         .getOrDefault(emptyList())
     }
 
+  /** Statuses already saved by this app (Movies/Pictures → "Encodal Status"). */
+  suspend fun listSaved(context: Context): List<Status> =
+    withContext(Dispatchers.IO) {
+      val out = mutableListOf<Status>()
+      listOf(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, MediaStore.Images.Media.EXTERNAL_CONTENT_URI).forEach { base ->
+        runCatching {
+          val q = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+          val col = if (q) MediaStore.MediaColumns.RELATIVE_PATH else MediaStore.MediaColumns.DATA
+          context.contentResolver
+            .query(
+              base,
+              arrayOf(
+                MediaStore.MediaColumns._ID,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.MIME_TYPE,
+                MediaStore.MediaColumns.SIZE,
+                MediaStore.MediaColumns.DATE_MODIFIED,
+              ),
+              "$col LIKE ?",
+              arrayOf("%Encodal Status%"),
+              null,
+            )
+            ?.use { c ->
+              while (c.moveToNext()) {
+                out += Status(
+                  android.content.ContentUris.withAppendedId(base, c.getLong(0)),
+                  c.getString(1) ?: "status",
+                  c.getString(2) ?: "video/mp4",
+                  c.getLong(3),
+                  c.getLong(4) * 1000L,
+                )
+              }
+            }
+        }
+      }
+      out.sortedByDescending { it.modified }
+    }
+
   suspend fun save(context: Context, status: Status): Boolean =
     withContext(Dispatchers.IO) {
       runCatching {

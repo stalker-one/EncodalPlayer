@@ -389,6 +389,7 @@ fun RecycleBinScreen(
 @Composable
 fun StatusSaverScreen(
   onPlay: (uri: String, title: String) -> Unit,
+  onOpenImage: (uri: String, title: String, mime: String) -> Unit,
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -396,7 +397,10 @@ fun StatusSaverScreen(
   val scope = androidx.compose.runtime.rememberCoroutineScope()
   var tree by remember { mutableStateOf(StatusSaver.savedTree(context)) }
   var statuses by remember { mutableStateOf(emptyList<StatusSaver.Status>()) }
+  var saved by remember { mutableStateOf(emptyList<StatusSaver.Status>()) }
+  var savedVersion by remember { mutableStateOf(0) }
   var loading by remember { mutableStateOf(false) }
+  var tab by remember { mutableStateOf(0) }
 
   val folderPicker =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { picked ->
@@ -417,18 +421,40 @@ fun StatusSaverScreen(
       loading = false
     }
   }
+  LaunchedEffect(savedVersion) { saved = StatusSaver.listSaved(context) }
 
   Column(modifier = modifier.fillMaxSize()) {
     ScreenTopBar(
       title = "Status Saver",
+      subtitle = if (tab == 0) "Recent statuses" else "${saved.size} saved",
       onBack = onBack,
       actions = {
-        if (tree != null) {
-          TextButton(onClick = { folderPicker.launch(StatusSaver.initialPickerUri()) }) { Text("Change folder") }
+        if (tree != null && tab == 0) {
+          TextButton(onClick = { folderPicker.launch(StatusSaver.initialPickerUri()) }) {
+            Text("Change folder", color = com.example.ui.components.heroContentColor())
+          }
         }
       },
     )
-    if (tree == null) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      androidx.compose.material3.FilterChip(
+        selected = tab == 0,
+        onClick = { tab = 0 },
+        label = { Text("Statuses") },
+        modifier = Modifier.testTag("status_tab_recent"),
+      )
+      androidx.compose.material3.FilterChip(
+        selected = tab == 1,
+        onClick = { tab = 1; savedVersion++ },
+        label = { Text("Saved (${saved.size})") },
+        modifier = Modifier.testTag("status_tab_saved"),
+      )
+    }
+    val list = if (tab == 0) statuses else saved
+    if (tab == 0 && tree == null) {
       Column(
         modifier = Modifier.fillMaxSize().padding(28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
@@ -443,11 +469,12 @@ fun StatusSaverScreen(
           Text("Choose status folder")
         }
       }
-    } else if (!loading && statuses.isEmpty()) {
+    } else if (!loading && list.isEmpty()) {
       EmptyState(
         Icons.Outlined.FolderOpen,
-        "No statuses found",
-        "View a status in WhatsApp, then come back. If this stays empty, use \"Change folder\" and pick the .Statuses folder.",
+        if (tab == 0) "No statuses found" else "Nothing saved yet",
+        if (tab == 0) "View a status in WhatsApp, then come back. If this stays empty, use \"Change folder\" and pick the .Statuses folder."
+        else "Tap the green download button on a status and it will appear here.",
       )
     } else {
       LazyVerticalGrid(
@@ -457,21 +484,12 @@ fun StatusSaverScreen(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxSize(),
       ) {
-        gridItems(statuses, key = { it.uri.toString() }) { status ->
+        gridItems(list, key = { it.uri.toString() }) { status ->
           Box(
             modifier =
               Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).clickable {
-                if (status.isVideo) {
-                  onPlay(status.uri.toString(), status.name)
-                } else {
-                  runCatching {
-                    context.startActivity(
-                      Intent(Intent.ACTION_VIEW)
-                        .setDataAndType(status.uri, status.mime)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                  }
-                }
+                if (status.isVideo) onPlay(status.uri.toString(), status.name)
+                else onOpenImage(status.uri.toString(), status.name, status.mime)
               }
           ) {
             Thumb(status.uri.toString(), status.isVideo, Modifier.fillMaxSize())
@@ -483,21 +501,24 @@ fun StatusSaverScreen(
                 modifier = Modifier.align(Alignment.Center).size(34.dp).background(Color.Black.copy(alpha = 0.4f), CircleShape),
               )
             }
-            IconButton(
-              onClick = {
-                scope.launch {
-                  val ok = StatusSaver.save(context, status)
-                  Toast.makeText(context, if (ok) "Saved to gallery" else "Could not save", Toast.LENGTH_SHORT).show()
-                }
-              },
-              modifier = Modifier.align(Alignment.BottomEnd).size(38.dp),
-            ) {
-              Icon(
-                Icons.Outlined.FileDownload,
-                "Save",
-                tint = Color.White,
-                modifier = Modifier.background(Color(0xFF22C55E), CircleShape).padding(5.dp),
-              )
+            if (tab == 0) {
+              IconButton(
+                onClick = {
+                  scope.launch {
+                    val ok = StatusSaver.save(context, status)
+                    if (ok) savedVersion++
+                    Toast.makeText(context, if (ok) "Saved — see the Saved tab" else "Could not save", Toast.LENGTH_SHORT).show()
+                  }
+                },
+                modifier = Modifier.align(Alignment.BottomEnd).size(38.dp),
+              ) {
+                Icon(
+                  Icons.Outlined.FileDownload,
+                  "Save",
+                  tint = Color.White,
+                  modifier = Modifier.background(Color(0xFF22C55E), CircleShape).padding(5.dp),
+                )
+              }
             }
           }
         }
