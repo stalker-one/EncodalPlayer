@@ -209,7 +209,7 @@ class PlayerPreferences(private val context: Context) {
         listViewMode =
           ListViewMode.entries.firstOrNull { it.name == prefs[Keys.LIST_VIEW_MODE] }
             ?: ListViewMode.ALL_FOLDERS,
-        showLengthOnThumbnail = prefs[Keys.SHOW_LENGTH_ON_THUMB] ?: true,
+        showLengthOnThumbnail = true, // length is always shown on thumbnails
         showHiddenFiles = prefs[Keys.SHOW_HIDDEN] ?: false,
         recognizeNoMedia = prefs[Keys.RECOGNIZE_NOMEDIA] ?: false,
         fieldShowSize = prefs[Keys.FIELD_SIZE] ?: true,

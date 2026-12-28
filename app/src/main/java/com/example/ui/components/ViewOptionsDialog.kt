@@ -225,7 +225,6 @@ fun ViewOptionsDialog(
       if (fieldsOpen) {
         CheckGrid(
           listOf(
-            Triple("Length", draft.showLength) { v: Boolean -> draft = draft.copy(showLength = v) },
             Triple("Resolution", draft.fieldResolution) { v: Boolean -> draft = draft.copy(fieldResolution = v) },
             Triple("Size", draft.fieldSize) { v: Boolean -> draft = draft.copy(fieldSize = v) },
             Triple("Date", draft.fieldDate) { v: Boolean -> draft = draft.copy(fieldDate = v) },
@@ -252,7 +251,7 @@ private val SortGrid =
   listOf(
     LibrarySort.NAME, LibrarySort.RECENT,
     LibrarySort.PLAYED_TIME, LibrarySort.STATUS,
-    LibrarySort.DURATION, LibrarySort.SIZE,
+    LibrarySort.SIZE,
     LibrarySort.RESOLUTION, LibrarySort.PATH,
     LibrarySort.FRAME_RATE, LibrarySort.TYPE,
   )
