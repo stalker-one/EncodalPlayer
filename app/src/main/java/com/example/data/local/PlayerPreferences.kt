@@ -74,7 +74,7 @@ data class PlayerSettings(
   val fontFamilyKey: String = "default",
   // List / view options dialog
   val listViewMode: ListViewMode = ListViewMode.ALL_FOLDERS,
-  val showLengthOnThumbnail: Boolean = true,
+  val showLengthOnThumbnail: Boolean = false,
   val showHiddenFiles: Boolean = false,
   val recognizeNoMedia: Boolean = false,
   val fieldShowSize: Boolean = true,
@@ -209,7 +209,7 @@ class PlayerPreferences(private val context: Context) {
         listViewMode =
           ListViewMode.entries.firstOrNull { it.name == prefs[Keys.LIST_VIEW_MODE] }
             ?: ListViewMode.ALL_FOLDERS,
-        showLengthOnThumbnail = true, // length is always shown on thumbnails
+        showLengthOnThumbnail = prefs[Keys.SHOW_LENGTH_ON_THUMB] ?: false,
         showHiddenFiles = prefs[Keys.SHOW_HIDDEN] ?: false,
         recognizeNoMedia = prefs[Keys.RECOGNIZE_NOMEDIA] ?: false,
         fieldShowSize = prefs[Keys.FIELD_SIZE] ?: true,
