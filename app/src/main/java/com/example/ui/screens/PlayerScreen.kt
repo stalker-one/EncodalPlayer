@@ -903,6 +903,13 @@ private fun PlayerHud(
       }
       val iconRow: @Composable () -> Unit = {
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        HudTime(
+          positionFlow = viewModel.positionFlow,
+          fallbackDurationMs = uiState.durationMs,
+          isScrubbing = isScrubbing,
+          scrubPositionMs = scrubPositionMs,
+          modifier = Modifier.clickable { viewModel.toggleRemainingTime() },
+        )
         Row(
           Modifier.weight(1f).horizontalScroll(rememberScrollState(), reverseScrolling = true),
           horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
@@ -1102,30 +1109,43 @@ private fun HudSeekLine(
   val position by positionFlow.collectAsStateWithLifecycle()
   val total = (if (position.durationMs > 0L) position.durationMs else fallbackDurationMs).coerceAtLeast(1L)
   val shown = if (isScrubbing) scrubPositionMs else position.positionMs
-  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    Text(formatDuration(shown), style = MaterialTheme.typography.labelMedium, color = Color.White)
-    Slider(
-      value = shown.toFloat().coerceIn(0f, total.toFloat()),
-      onValueChange = { onScrub(it.toLong()) },
-      onValueChangeFinished = onScrubFinished,
-      valueRange = 0f..total.toFloat(),
-      thumb = {
-        Box(Modifier.size(14.dp).clip(CircleShape).background(accent))
-      },
-      track = { state ->
-        val frac =
-          if (state.valueRange.endInclusive > 0f) (state.value / state.valueRange.endInclusive).coerceIn(0f, 1f) else 0f
-        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.25f))) {
-          Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(accent))
-        }
-      },
-      modifier = Modifier.weight(1f).height(24.dp).padding(horizontal = 8.dp).testTag("player_seekbar"),
-    )
-
-    Text(formatDuration(total), style = MaterialTheme.typography.labelMedium, color = Color.White)
-  }
+  Slider(
+    value = shown.toFloat().coerceIn(0f, total.toFloat()),
+    onValueChange = { onScrub(it.toLong()) },
+    onValueChangeFinished = onScrubFinished,
+    valueRange = 0f..total.toFloat(),
+    thumb = {
+      Box(Modifier.size(14.dp).clip(CircleShape).background(accent))
+    },
+    track = { state ->
+      val frac =
+        if (state.valueRange.endInclusive > 0f) (state.value / state.valueRange.endInclusive).coerceIn(0f, 1f) else 0f
+      Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.25f))) {
+        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(accent))
+      }
+    },
+    modifier = Modifier.fillMaxWidth().height(24.dp).testTag("player_seekbar"),
+  )
 }
 
+@Composable
+private fun HudTime(
+  positionFlow: kotlinx.coroutines.flow.StateFlow<com.example.ui.viewmodel.PlaybackPosition>,
+  fallbackDurationMs: Long,
+  isScrubbing: Boolean,
+  scrubPositionMs: Long,
+  modifier: Modifier = Modifier,
+) {
+  val position by positionFlow.collectAsStateWithLifecycle()
+  val total = if (position.durationMs > 0L) position.durationMs else fallbackDurationMs
+  val shown = if (isScrubbing) scrubPositionMs else position.positionMs
+  Text(
+    "${formatDuration(shown)} / ${formatDuration(total)}",
+    style = MaterialTheme.typography.labelLarge,
+    color = Color.White,
+    modifier = modifier.padding(end = 8.dp),
+  )
+}
 
 private fun shareCurrent(context: android.content.Context, entry: com.example.data.local.MediaEntryEntity?) {
   entry ?: return
