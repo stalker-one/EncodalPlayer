@@ -1102,23 +1102,28 @@ private fun HudSeekLine(
   val position by positionFlow.collectAsStateWithLifecycle()
   val total = (if (position.durationMs > 0L) position.durationMs else fallbackDurationMs).coerceAtLeast(1L)
   val shown = if (isScrubbing) scrubPositionMs else position.positionMs
-  Slider(
-    value = shown.toFloat().coerceIn(0f, total.toFloat()),
-    onValueChange = { onScrub(it.toLong()) },
-    onValueChangeFinished = onScrubFinished,
-    valueRange = 0f..total.toFloat(),
-    thumb = {
-      Box(Modifier.size(14.dp).clip(CircleShape).background(accent))
-    },
-    track = { state ->
-      val frac =
-        if (state.valueRange.endInclusive > 0f) (state.value / state.valueRange.endInclusive).coerceIn(0f, 1f) else 0f
-      Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.25f))) {
-        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(accent))
-      }
-    },
-    modifier = Modifier.fillMaxWidth().height(24.dp).testTag("player_seekbar"),
-  )
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Text(formatDuration(shown), style = MaterialTheme.typography.labelMedium, color = Color.White)
+    Slider(
+      value = shown.toFloat().coerceIn(0f, total.toFloat()),
+      onValueChange = { onScrub(it.toLong()) },
+      onValueChangeFinished = onScrubFinished,
+      valueRange = 0f..total.toFloat(),
+      thumb = {
+        Box(Modifier.size(14.dp).clip(CircleShape).background(accent))
+      },
+      track = { state ->
+        val frac =
+          if (state.valueRange.endInclusive > 0f) (state.value / state.valueRange.endInclusive).coerceIn(0f, 1f) else 0f
+        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.25f))) {
+          Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(accent))
+        }
+      },
+      modifier = Modifier.weight(1f).height(24.dp).padding(horizontal = 8.dp).testTag("player_seekbar"),
+    )
+
+    Text(formatDuration(total), style = MaterialTheme.typography.labelMedium, color = Color.White)
+  }
 }
 
 
