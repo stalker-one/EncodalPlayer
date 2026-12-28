@@ -364,7 +364,6 @@ fun SettingsScreen(
           SettingsSwitchRow("Generate & Display Thumbnails", "", settings.fieldShowThumbnails) {
             onExtrasChange(it, settings.fieldShowDate, settings.fieldShowFormat)
           }
-          SettingsSwitchRow("Show Video Duration", "", settings.showLengthOnThumbnail, onShowLengthChange)
           SettingsSwitchRow("Show Resolution Tag", "", settings.fieldShowResolution) {
             onFieldsChange(settings.fieldShowSize, it, settings.fieldShowNewTag)
           }

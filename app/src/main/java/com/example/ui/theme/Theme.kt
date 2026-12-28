@@ -62,7 +62,15 @@ private val EncodalLightColorScheme =
     onSurface = LightTextPrimary,
     surfaceVariant = LightSurfaceVariant,
     onSurfaceVariant = LightTextSecondary,
-    outline = Color(0xFFCBD5E1),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF8FAFD),
+    surfaceContainer = Color(0xFFEEF2F9),
+    surfaceContainerHigh = Color(0xFFE3E9F4),
+    surfaceContainerHighest = Color(0xFFD9E1EF),
+    inverseSurface = Color(0xFF1E293B),
+    inverseOnSurface = Color(0xFFF1F5F9),
+    outline = Color(0xFF94A3B8),
+    outlineVariant = Color(0xFFCBD5E1),
     error = RoseDanger,
     onError = Color.White,
   )
@@ -151,7 +159,16 @@ val FontChoices: List<Pair<String, String>> =
     "serif" to "Serif",
     "mono" to "Mono",
     "cursive" to "Cursive",
+    "condensed" to "Condensed",
+    "light" to "Light",
+    "medium" to "Medium",
+    "casual" to "Casual",
+    "smallcaps" to "Small caps",
+    "monoserif" to "Typewriter",
   )
+
+private fun sys(name: String, style: Int = android.graphics.Typeface.NORMAL) =
+  FontFamily(android.graphics.Typeface.create(name, style))
 
 fun fontFamilyFor(key: String): FontFamily? =
   when (key) {
@@ -160,6 +177,12 @@ fun fontFamilyFor(key: String): FontFamily? =
     "serif" -> FontFamily.Serif
     "mono" -> JetBrainsMonoFontFamily
     "cursive" -> FontFamily.Cursive
+    "condensed" -> sys("sans-serif-condensed")
+    "light" -> sys("sans-serif-light")
+    "medium" -> sys("sans-serif-medium")
+    "casual" -> sys("casual")
+    "smallcaps" -> sys("sans-serif-smallcaps")
+    "monoserif" -> sys("serif-monospace")
     else -> null // keep the per-style families defined in Type.kt
   }
 
