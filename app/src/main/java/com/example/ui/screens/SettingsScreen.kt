@@ -50,6 +50,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
@@ -74,7 +75,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import com.example.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -217,7 +218,7 @@ fun SettingsScreen(
           ) {
             Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(24.dp)) {
               Icon(
-                Icons.Default.CloudDownload,
+                if (upd is UpdateCheckResult.Error) Icons.Default.CloudOff else Icons.Default.CloudDownload,
                 null,
                 tint = Color.White,
                 modifier = Modifier.padding(24.dp).size(40.dp),
@@ -228,7 +229,7 @@ fun SettingsScreen(
                 is UpdateCheckResult.UpdateAvailable -> "Update available"
                 is UpdateCheckResult.UpToDate -> "You're up to date"
                 is UpdateCheckResult.Checking -> "Checking…"
-                is UpdateCheckResult.Error -> "Couldn't check for updates"
+                is UpdateCheckResult.Error -> "Can't reach the update server"
                 else -> "App update"
               },
               style = MaterialTheme.typography.titleLarge,
@@ -242,7 +243,7 @@ fun SettingsScreen(
               is UpdateCheckResult.UpToDate ->
                 Text("This is the newest version.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
               is UpdateCheckResult.Error ->
-                Text(upd.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Text(upd.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
               is UpdateCheckResult.UpdateAvailable -> {
                 Text(
                   buildString {
@@ -560,8 +561,8 @@ fun SettingsScreen(
       item {
         val languages =
           listOf(
-            "en" to "English", "es" to "Spanish", "fr" to "French", "de" to "German",
-            "ja" to "Japanese", "ko" to "Korean", "hi" to "Hindi", "ar" to "Arabic",
+            "en" to "English", "es" to "Español", "fr" to "Français", "de" to "Deutsch",
+            "ja" to "日本語", "ko" to "한국어", "hi" to "हिन्दी", "ar" to "العربية",
           )
         Surface(
           color = MaterialTheme.colorScheme.surface,
@@ -598,7 +599,7 @@ fun SettingsScreen(
           }
         }
         Text(
-          "Text is currently provided in English; other languages apply as translations are added.",
+          "Menus, settings and buttons are translated. Names, numbers and some messages stay in English.",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.padding(top = 10.dp, start = 6.dp),

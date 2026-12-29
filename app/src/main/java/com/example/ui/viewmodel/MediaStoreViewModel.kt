@@ -65,6 +65,12 @@ class MediaStoreViewModel(
   private val searchQuery = MutableStateFlow("")
   private val showImages = MutableStateFlow(false)
 
+  fun setShowHidden(show: Boolean) {
+    if (repository.includeHidden == show) return
+    repository.includeHidden = show
+    refresh()
+  }
+
   fun setShowImages(show: Boolean) {
     showImages.value = show
   }

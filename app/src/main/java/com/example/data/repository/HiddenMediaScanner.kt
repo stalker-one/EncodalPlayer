@@ -1,0 +1,69 @@
+package com.example.data.repository
+
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.webkit.MimeTypeMap
+import java.io.File
+
+/**
+ * MediaStore never lists folders that contain a ".nomedia" file, and some phones skip dot-folders.
+ * With "All files access" granted we walk the storage ourselves and surface those files.
+ */
+object HiddenMediaScanner {
+  private val video = setOf("mp4", "mkv", "webm", "avi", "mov", "3gp", "flv", "wmv", "m4v", "ts", "mpg", "mpeg")
+  private val audio = setOf("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "wma", "amr")
+  private val image = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic")
+
+  fun hasAccess(): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
+
+  fun scan(existing: List<DeviceMediaFile>): List<DeviceMediaFile> {
+    if (!hasAccess()) return emptyList()
+    val root = Environment.getExternalStorageDirectory() ?: return emptyList()
+    val known = existing.mapTo(HashSet()) { "${it.displayName}|${it.sizeBytes}" }
+    val out = ArrayList<DeviceMediaFile>()
+    walk(root, root, hidden = false, depth = 0, known = known, out = out)
+    return out
+  }
+
+  private fun walk(root: File, dir: File, hidden: Boolean, depth: Int, known: Set<String>, out: MutableList<DeviceMediaFile>) {
+    if (depth > 9 || out.size > 8000) return
+    val children = dir.listFiles() ?: return
+    val isHidden = hidden || dir.name.startsWith(".") || children.any { it.name == ".nomedia" }
+    for (f in children) {
+      if (f.isDirectory) {
+        if (depth == 0 && f.name == "Android") continue
+        walk(root, f, isHidden, depth + 1, known, out)
+      } else if (isHidden && !f.name.startsWith(".")) {
+        val ext = f.extension.lowercase()
+        val type =
+          when (ext) {
+            in video -> MediaStoreItemType.VIDEO
+            in audio -> MediaStoreItemType.AUDIO
+            in image -> MediaStoreItemType.IMAGE
+            else -> continue
+          }
+        if ("${f.name}|${f.length()}" in known) continue
+        val rel = dir.relativeTo(root).path
+        out +=
+          DeviceMediaFile(
+            id = (f.absolutePath.hashCode().toLong() and 0x7fffffffL) + 5_000_000_000L,
+            contentUri = Uri.fromFile(f).toString(),
+            title = f.nameWithoutExtension,
+            displayName = f.name,
+            mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream",
+            durationMs = 0L,
+            sizeBytes = f.length(),
+            width = 0,
+            height = 0,
+            dateAddedSeconds = f.lastModified() / 1000L,
+            bucketId = "hidden:" + dir.absolutePath,
+            folderName = dir.name,
+            relativePath = "$rel/",
+            type = type,
+          )
+      }
+    }
+  }
+}

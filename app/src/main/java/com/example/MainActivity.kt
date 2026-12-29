@@ -50,7 +50,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
+import com.example.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -161,7 +161,27 @@ private data class TopLevelTab(
   val tag: String,
 )
 
+/** Opens the "All files access" screen for this app so hidden/.nomedia folders can be listed. */
+fun requestAllFilesAccess(context: android.content.Context) {
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || android.os.Environment.isExternalStorageManager()) return
+  val pkg = Uri.parse("package:${context.packageName}")
+  try {
+    context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+  } catch (_: Exception) {
+    runCatching {
+      context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+  }
+}
+
 class MainActivity : ComponentActivity() {
+  var onResumeHook: (() -> Unit)? = null
+
+  override fun onResume() {
+    super.onResume()
+    onResumeHook?.invoke()
+  }
+
   private val externalLaunchUri = mutableStateOf<String?>(null)
 
   /** Set by the UI while a video is playing and "pop-up when leaving" is enabled. */
@@ -317,6 +337,13 @@ private fun EncodalAppShell(
   val mediaStoreState by mediaStoreViewModel.uiState.collectAsStateWithLifecycle()
   androidx.compose.runtime.LaunchedEffect(libraryState.settings.showImages) {
     mediaStoreViewModel.setShowImages(libraryState.settings.showImages)
+  }
+  androidx.compose.runtime.SideEffect { com.example.ui.i18n.I18n.lang = libraryState.settings.appLanguage }
+  androidx.compose.runtime.LaunchedEffect(libraryState.settings.showHiddenFiles) {
+    mediaStoreViewModel.setShowHidden(libraryState.settings.showHiddenFiles)
+  }
+  (context as? MainActivity)?.onResumeHook = {
+    if (libraryState.settings.showHiddenFiles) mediaStoreViewModel.refresh()
   }
   val updateState by libraryViewModel.updateState.collectAsStateWithLifecycle()
   val deviceAudioFiles = remember(mediaStoreState.folders) {
@@ -816,7 +843,10 @@ private fun EncodalAppShell(
               onSortAscendingChange = { libraryViewModel.setSortAscending(it) },
               onListViewModeChange = { libraryViewModel.setListViewMode(it) },
               onShowLengthChange = { libraryViewModel.setShowLengthOnThumbnail(it) },
-              onShowHiddenChange = { libraryViewModel.setShowHiddenFiles(it) },
+              onShowHiddenChange = { v ->
+                libraryViewModel.setShowHiddenFiles(v)
+                if (v) requestAllFilesAccess(context)
+              },
               onRecognizeNoMediaChange = { libraryViewModel.setRecognizeNoMedia(it) },
               onFieldsChange = { sz, res, nw -> libraryViewModel.setFieldVisibility(sz, res, nw) },
               onExtrasChange = { t, d, f -> libraryViewModel.setFieldExtras(t, d, f) },
@@ -1044,7 +1074,10 @@ private fun EncodalAppShell(
               onSkipSilenceChange = { libraryViewModel.setSkipSilence(it) },
               onListViewModeChange = { libraryViewModel.setListViewMode(it) },
               onShowLengthChange = { libraryViewModel.setShowLengthOnThumbnail(it) },
-              onShowHiddenChange = { libraryViewModel.setShowHiddenFiles(it) },
+              onShowHiddenChange = { v ->
+                libraryViewModel.setShowHiddenFiles(v)
+                if (v) requestAllFilesAccess(context)
+              },
               onRecognizeNoMediaChange = { libraryViewModel.setRecognizeNoMedia(it) },
               onFieldsChange = { sz, res, nw -> libraryViewModel.setFieldVisibility(sz, res, nw) },
               onExtrasChange = { th, dt, fm -> libraryViewModel.setFieldExtras(th, dt, fm) },
