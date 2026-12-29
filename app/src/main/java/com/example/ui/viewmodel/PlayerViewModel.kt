@@ -425,6 +425,8 @@ class PlayerViewModel(
         mc = controller ?: return@launch
         if (generation == loadGeneration && _uiState.value.errorMessage == null &&
             !_uiState.value.repairing && !mc.isPlaying &&
+            // A video that is simply paused (READY, playWhenReady=false) is not "stuck".
+            (mc.playWhenReady || mc.playbackState != Player.STATE_READY) &&
             mc.currentPosition <= resumePos + 1000L) {
           val state =
             when (mc.playbackState) {

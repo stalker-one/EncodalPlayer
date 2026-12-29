@@ -299,6 +299,12 @@ object StatusSaver {
       out.sortedByDescending { it.modified }
     }
 
+  /** Removes a status that this app saved earlier. */
+  suspend fun deleteSaved(context: Context, status: Status): Boolean =
+    withContext(Dispatchers.IO) {
+      runCatching { context.contentResolver.delete(status.uri, null, null) > 0 }.getOrDefault(false)
+    }
+
   suspend fun save(context: Context, status: Status): Boolean =
     withContext(Dispatchers.IO) {
       runCatching {
