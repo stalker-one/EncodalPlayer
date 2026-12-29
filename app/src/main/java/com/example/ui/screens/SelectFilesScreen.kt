@@ -339,6 +339,39 @@ private fun Segmented(options: List<String>, index: Int, onSelect: (Int) -> Unit
 }
 
 @Composable
+private fun GroupCard(
+  title: String,
+  count: Int,
+  allChecked: Boolean,
+  onToggleAll: () -> Unit,
+  content: @Composable () -> Unit,
+) {
+  var open by remember { mutableStateOf(true) }
+  Surface(
+    color = MaterialTheme.colorScheme.surface,
+    shape = RoundedCornerShape(24.dp),
+    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
+  ) {
+    Column(modifier = Modifier.padding(bottom = 10.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
+        Spacer(Modifier.width(10.dp))
+        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+          Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+          Text("  ($count)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        Spacer(Modifier.width(12.dp))
+        SelectCircle(allChecked, onClick = onToggleAll)
+      }
+      if (open) content()
+    }
+  }
+}
+
+@Composable
 private fun GroupHeader(
   title: String,
   count: Int,
