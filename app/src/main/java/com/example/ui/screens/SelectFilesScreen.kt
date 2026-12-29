@@ -96,6 +96,8 @@ private data class AppItem(
   val apkPath: String,
 )
 
+private var appsCache: List<AppItem>? = null
+
 private data class Group(val key: String, val title: String, val files: List<DeviceMediaFile>)
 
 /**
@@ -116,6 +118,35 @@ fun SelectFilesScreen(
   var query by remember { mutableStateOf("") }
   var searching by remember { mutableStateOf(false) }
   var preparing by remember { mutableStateOf(false) }
+  // Load the installed-app list as soon as the screen opens (and reuse it next time) so the Apps tab is instant.
+  val installedApps by
+    produceState<List<AppItem>?>(initialValue = appsCache) {
+      val fresh =
+        withContext(Dispatchers.IO) {
+          val pm = context.packageManager
+          runCatching {
+              pm.getInstalledApplications(0)
+                .filter {
+                  (it.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0 ||
+                    (it.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+                }
+                .filter { it.packageName != context.packageName }
+                .map {
+                  val installed = runCatching { pm.getPackageInfo(it.packageName, 0).firstInstallTime }.getOrDefault(0L)
+                  AppItem(
+                    pkg = it.packageName,
+                    label = pm.getApplicationLabel(it).toString(),
+                    sizeBytes = File(it.sourceDir).length(),
+                    installedAt = installed,
+                    apkPath = it.sourceDir,
+                  )
+                }
+            }
+            .getOrDefault(emptyList())
+        }
+      appsCache = fresh
+      value = fresh
+    }
 
   val all =
     remember(folders) {
@@ -194,7 +225,7 @@ fun SelectFilesScreen(
             pick = { mimes -> docPicker.launch(mimes) },
           )
         2 -> SegmentedMedia(videos, listOf("Recent", "Folders"), selected, toggle, toggleMany)
-        3 -> AppsTab(query, selected, toggle)
+        3 -> AppsTab(installedApps, query, selected, toggle)
         4 -> SegmentedMedia(photos, listOf("Recent", "Folders"), selected, toggle, toggleMany)
         5 -> MusicTab(songs, selected, toggle, toggleMany)
       }
@@ -604,34 +635,7 @@ private fun FileRow(title: String, subtitle: String, tint: Color, onClick: () ->
 // ---------------------------------------------------------------- Apps tab
 
 @Composable
-private fun AppsTab(query: String, selected: Set<String>, onToggle: (String) -> Unit) {
-  val context = LocalContext.current
-  val apps by
-    produceState<List<AppItem>?>(initialValue = null) {
-      value =
-        withContext(Dispatchers.IO) {
-          val pm = context.packageManager
-          runCatching {
-              pm.getInstalledApplications(0)
-                .filter {
-                  (it.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0 ||
-                    (it.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
-                }
-                .filter { it.packageName != context.packageName }
-                .map {
-                  val installed = runCatching { pm.getPackageInfo(it.packageName, 0).firstInstallTime }.getOrDefault(0L)
-                  AppItem(
-                    pkg = it.packageName,
-                    label = pm.getApplicationLabel(it).toString(),
-                    sizeBytes = File(it.sourceDir).length(),
-                    installedAt = installed,
-                    apkPath = it.sourceDir,
-                  )
-                }
-            }
-            .getOrDefault(emptyList())
-        }
-    }
+private fun AppsTab(apps: List<AppItem>?, query: String, selected: Set<String>, onToggle: (String) -> Unit) {
   val list = apps
   if (list == null) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }

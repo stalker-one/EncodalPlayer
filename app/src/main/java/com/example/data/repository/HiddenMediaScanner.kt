@@ -29,9 +29,18 @@ object HiddenMediaScanner {
     if (!hasAccess()) return emptyList()
     val root = Environment.getExternalStorageDirectory() ?: return emptyList()
     val known = existing.mapTo(HashSet()) { "${it.displayName}|${it.sizeBytes}" }
-    val out = ArrayList<DeviceMediaFile>()
-    walk(root, root, hidden = false, depth = 0, known = known, out = out)
-    return out
+    val top = root.listFiles() ?: return emptyList()
+    val result = java.util.Collections.synchronizedList(ArrayList<DeviceMediaFile>())
+    // Top-level folders are walked in parallel: the storage walk is I/O bound, so this is much quicker.
+    top.toList().parallelStream().forEach { f ->
+      if (f.isDirectory) {
+        if (f.name == "Android" || f.name == ".encodal_trash") return@forEach
+        val part = ArrayList<DeviceMediaFile>()
+        walk(root, f, hidden = false, depth = 1, known = known, out = part)
+        result.addAll(part)
+      }
+    }
+    return result.take(20000)
   }
 
   private fun walk(root: File, dir: File, hidden: Boolean, depth: Int, known: Set<String>, out: MutableList<DeviceMediaFile>) {
