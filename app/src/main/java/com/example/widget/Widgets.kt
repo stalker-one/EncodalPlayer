@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import com.example.MainActivity
 import com.example.R
 import com.example.player.PlaybackService
@@ -76,10 +78,10 @@ object WidgetUpdater {
     )
 
   private fun service(context: Context, action: String, code: Int): PendingIntent =
-    PendingIntent.getService(
+    PendingIntent.getBroadcast(
       context,
       code,
-      Intent(context, PlaybackService::class.java).setAction(action),
+      Intent(context, WidgetActionReceiver::class.java).setAction(action),
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -149,3 +151,72 @@ class AudioWidget : BaseWidget()
 class VideoWidget : BaseWidget()
 
 class TransferWidget : BaseWidget()
+
+/**
+ * Handles the widget's play / previous / next buttons by connecting to the playback service like any
+ * other controller (starting it if needed), so it works even when the app was closed.
+ */
+class WidgetActionReceiver : android.content.BroadcastReceiver() {
+  @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+  override fun onReceive(context: Context, intent: Intent) {
+    val action = intent.action ?: return
+    val app = context.applicationContext
+    val pending = goAsync()
+    val token = androidx.media3.session.SessionToken(app, ComponentName(app, PlaybackService::class.java))
+    val future = androidx.media3.session.MediaController.Builder(app, token).buildAsync()
+    future.addListener(
+      {
+        val controller = runCatching { future.get() }.getOrNull()
+        if (controller == null) {
+          pending.finish()
+          return@addListener
+        }
+        fun done() {
+          runCatching { controller.release() }
+          pending.finish()
+        }
+        if (controller.mediaItemCount == 0) {
+          // Nothing loaded (app was closed): start the last played item.
+          kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+            val entry =
+              runCatching {
+                  kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    (app as com.example.EncodalApplication).container.mediaRepository.lastPlayed.first()
+                  }
+                }
+                .getOrNull()
+            if (entry != null) {
+              val item =
+                androidx.media3.common.MediaItem.Builder()
+                  .setMediaId(entry.id.toString())
+                  .setUri(android.net.Uri.parse(entry.uri))
+                  .setMediaMetadata(
+                    androidx.media3.common.MediaMetadata.Builder()
+                      .setTitle(entry.title)
+                      .setAlbumTitle(entry.folderName)
+                      .build()
+                  )
+                  .build()
+              runCatching {
+                controller.setMediaItem(item, entry.lastPositionMs)
+                controller.prepare()
+                controller.play()
+              }
+            }
+            done()
+          }
+        } else {
+          runCatching {
+            when (action) {
+              WidgetUpdater.ACTION_TOGGLE -> if (controller.isPlaying) controller.pause() else controller.play()
+              WidgetUpdater.ACTION_NEXT -> controller.seekToNextMediaItem()
+              WidgetUpdater.ACTION_PREV -> controller.seekToPreviousMediaItem()
+            }
+          }
+          done()
+        }
+      },
+      androidx.core.content.ContextCompat.getMainExecutor(app),
+    )
+  }
+}

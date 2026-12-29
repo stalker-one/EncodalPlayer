@@ -102,6 +102,8 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_transfer_info" />
         </receiver>
 
+        <receiver android:name=".widget.WidgetActionReceiver" android:exported="false" />
+
         <service
             android:name=".player.PlaybackService"
             android:exported="true"
