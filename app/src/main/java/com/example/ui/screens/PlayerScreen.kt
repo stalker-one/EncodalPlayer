@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
+import kotlinx.coroutines.launch
 import android.os.Build
 import android.util.Rational
 import android.view.WindowManager
@@ -212,11 +213,26 @@ fun PlayerScreen(
     }
   }
 
+  // Rotate to portrait first, then leave, so the list never appears sideways.
+  val leaveScope = androidx.compose.runtime.rememberCoroutineScope()
+  val leave: () -> Unit = {
+    val isLand = activity?.resources?.configuration?.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    if (isLand && activity != null) {
+      activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+      leaveScope.launch {
+        kotlinx.coroutines.delay(450L)
+        onBack()
+      }
+    } else {
+      onBack()
+    }
+  }
+
   BackHandler {
     if (uiState.isLocked) {
       viewModel.showToast(context.getString(R.string.player_locked_hint))
     } else {
-      onBack()
+      leave()
     }
   }
 
@@ -526,7 +542,7 @@ fun PlayerScreen(
         viewModel = viewModel,
         uiState = uiState,
         activity = activity,
-        onBack = onBack,
+        onBack = leave,
         onMoreActions = { uiState.currentEntry?.let(onMoreActions) },
         isScrubbing = isScrubbing,
         scrubPositionMs = scrubPositionMs,

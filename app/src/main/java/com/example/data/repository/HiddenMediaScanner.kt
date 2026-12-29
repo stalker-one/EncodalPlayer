@@ -33,7 +33,7 @@ object HiddenMediaScanner {
     val isHidden = hidden || dir.name.startsWith(".") || children.any { it.name == ".nomedia" }
     for (f in children) {
       if (f.isDirectory) {
-        if (depth == 0 && f.name == "Android") continue
+        if (depth == 0 && (f.name == "Android" || f.name == ".encodal_trash")) continue
         walk(root, f, isHidden, depth + 1, known, out)
       } else if (isHidden && !f.name.startsWith(".")) {
         val ext = f.extension.lowercase()

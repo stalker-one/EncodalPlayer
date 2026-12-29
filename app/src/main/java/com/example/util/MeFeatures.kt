@@ -155,7 +155,7 @@ object RecycleBin {
 
   /** Moves a file to the bin. The system sheet performs it once the user agrees. */
   fun trash(context: Context, uri: String, consentGranted: Boolean): MediaFileOps.Result {
-    if (!supported) return MediaFileOps.delete(context, uri, consentGranted)
+    if (!supported || !MediaFileOps.isMediaStoreItem(Uri.parse(uri))) return MediaFileOps.delete(context, uri, consentGranted)
     return if (consentGranted) {
       MediaFileOps.Result.Done("Moved to Recycle Bin")
     } else {
@@ -167,7 +167,13 @@ object RecycleBin {
 
   /** Bulk version of [trash] for multi-select. */
   fun trashMany(context: Context, uris: List<String>, consentGranted: Boolean): MediaFileOps.Result {
-    val parsed = uris.map { Uri.parse(it) }
+    val allParsed = uris.map { Uri.parse(it) }
+    // Plain-file items (hidden-folder scan) can't go through the system sheet: delete them directly.
+    allParsed.filterNot { MediaFileOps.isMediaStoreItem(it) }.forEach {
+      if (it.scheme == "file") MediaFileOps.deletePlainFile(it)
+    }
+    val parsed = allParsed.filter { MediaFileOps.isMediaStoreItem(it) }
+    if (parsed.isEmpty()) return MediaFileOps.Result.Done("Deleted")
     if (!supported) {
       return if (consentGranted) MediaFileOps.Result.Done("Deleted")
       else MediaFileOps.Result.Needs(MediaStore.createDeleteRequest(context.contentResolver, parsed).intentSender)
