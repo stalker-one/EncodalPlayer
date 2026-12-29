@@ -67,6 +67,12 @@ object MediaFileOps {
     val resolver = context.contentResolver
     val cleaned = newBaseName.trim().replace(Regex("[\\\\/:*?\"<>|]"), "_")
     if (cleaned.isEmpty()) return Result.Failed("Name can't be empty")
+    if (target.scheme == "file") {
+      val f = java.io.File(target.path ?: return Result.Failed("File not found"))
+      val ext = f.extension
+      val dest = java.io.File(f.parentFile, if (ext.isEmpty()) cleaned else "$cleaned.$ext")
+      return if (f.renameTo(dest)) Result.Done("Renamed to ${dest.name}", Uri.fromFile(dest)) else Result.Failed("Rename failed")
+    }
 
     val currentName =
       resolver.query(target, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use {
@@ -114,8 +120,27 @@ object MediaFileOps {
         .getOrElse { Result.Failed(it.message ?: "Copy failed") }
     }
 
+  /** True for content://media/... URIs that point at one MediaStore row (the only kind the system trash/delete sheets accept). */
+  fun isMediaStoreItem(uri: Uri): Boolean =
+    uri.scheme == "content" && uri.authority == "media" && uri.lastPathSegment?.toLongOrNull() != null
+
+  /** Files found by the hidden-folder scan are plain file:// paths; handle them directly. */
+  fun deletePlainFile(uri: Uri): Result {
+    val path = uri.path ?: return Result.Failed("File not found")
+    return try {
+      if (java.io.File(path).delete()) Result.Done("Deleted") else Result.Failed("Could not delete — allow All files access in Settings")
+    } catch (e: Exception) {
+      Result.Failed(e.message ?: "Delete failed")
+    }
+  }
+
   fun delete(context: Context, uri: String, consentGranted: Boolean = false): Result {
     val target = Uri.parse(uri)
+    if (target.scheme == "file") return deletePlainFile(target)
+    if (!isMediaStoreItem(target) && target.scheme == "content" && target.authority != "media") {
+      return runCatching { if (context.contentResolver.delete(target, null, null) > 0) Result.Done("Deleted") else Result.Failed("Delete failed") }
+        .getOrElse { Result.Failed(it.message ?: "Delete failed") }
+    }
     val resolver = context.contentResolver
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
       // The system sheet performs the delete itself once the user confirms.
