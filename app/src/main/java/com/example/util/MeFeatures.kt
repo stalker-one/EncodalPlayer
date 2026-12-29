@@ -201,22 +201,25 @@ object StatusSaver {
   private const val PREFS = "encodal_me"
   private const val KEY_TREE = "status_tree"
 
-  fun savedTree(context: Context): Uri? =
-    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_TREE, null)?.let(Uri::parse)
+  private fun key(business: Boolean) = if (business) "status_tree_business" else KEY_TREE
 
-  fun saveTree(context: Context, uri: Uri?) {
+  fun savedTree(context: Context, business: Boolean = false): Uri? =
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key(business), null)?.let(Uri::parse)
+
+  fun saveTree(context: Context, uri: Uri?, business: Boolean = false) {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
-      if (uri == null) remove(KEY_TREE) else putString(KEY_TREE, uri.toString())
+      if (uri == null) remove(key(business)) else putString(key(business), uri.toString())
     }.apply()
   }
 
   /** Where the file picker should start so the user only has to press "Use this folder". */
-  fun initialPickerUri(): Uri {
+  fun initialPickerUri(business: Boolean = false): Uri {
     val path =
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        "primary:Android/media/com.whatsapp/WhatsApp/Media/.Statuses"
+        if (business) "primary:Android/media/com.whatsapp.w4b/WhatsApp Business/Media/.Statuses"
+        else "primary:Android/media/com.whatsapp/WhatsApp/Media/.Statuses"
       } else {
-        "primary:WhatsApp/Media/.Statuses"
+        if (business) "primary:WhatsApp Business/Media/.Statuses" else "primary:WhatsApp/Media/.Statuses"
       }
     return DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", path)
   }

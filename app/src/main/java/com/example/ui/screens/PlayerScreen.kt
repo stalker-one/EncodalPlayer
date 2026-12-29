@@ -190,16 +190,8 @@ fun PlayerScreen(
       viewModel.onExitPlayerScreen()
       activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
       if (activity != null) {
-        // Snap back to portrait first so the app never stays stuck sideways, then unlock rotation.
-        if (activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
-          activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-          android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
-            { activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED },
-            700L,
-          )
-        } else {
-          activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        }
+        // The rest of the app is portrait-only; only the player may rotate.
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         val controller = WindowCompat.getInsetsController(activity.window, view)
         controller.show(WindowInsetsCompat.Type.systemBars())
       }

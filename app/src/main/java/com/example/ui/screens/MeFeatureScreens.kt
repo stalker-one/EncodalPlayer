@@ -42,6 +42,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Chat
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Movie
@@ -571,12 +573,15 @@ fun StatusSaverScreen(
 ) {
   val context = LocalContext.current
   val scope = androidx.compose.runtime.rememberCoroutineScope()
-  var tree by remember { mutableStateOf(StatusSaver.savedTree(context)) }
+  var tab by remember { mutableStateOf(0) } // 0 WhatsApp, 1 WhatsApp Business, 2 Saved
+  var treeWa by remember { mutableStateOf(StatusSaver.savedTree(context)) }
+  var treeBiz by remember { mutableStateOf(StatusSaver.savedTree(context, business = true)) }
+  val isBiz = tab == 1
+  val tree = if (isBiz) treeBiz else treeWa
   var statuses by remember { mutableStateOf(emptyList<StatusSaver.Status>()) }
   var saved by remember { mutableStateOf(emptyList<StatusSaver.Status>()) }
   var savedVersion by remember { mutableStateOf(0) }
   var loading by remember { mutableStateOf(false) }
-  var tab by remember { mutableStateOf(0) }
 
   val folderPicker =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { picked ->
@@ -584,14 +589,15 @@ fun StatusSaverScreen(
         runCatching {
           context.contentResolver.takePersistableUriPermission(picked, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        StatusSaver.saveTree(context, picked)
-        tree = picked
+        StatusSaver.saveTree(context, picked, business = isBiz)
+        if (isBiz) treeBiz = picked else treeWa = picked
       }
     }
 
-  LaunchedEffect(tree) {
+  LaunchedEffect(tree, tab) {
     val t = tree
-    if (t != null) {
+    statuses = emptyList()
+    if (t != null && tab != 2) {
       loading = true
       statuses = StatusSaver.list(context, t)
       loading = false
@@ -602,11 +608,11 @@ fun StatusSaverScreen(
   Column(modifier = modifier.fillMaxSize()) {
     ScreenTopBar(
       title = "Status Saver",
-      subtitle = if (tab == 0) "Recent statuses" else "${saved.size} saved",
+      subtitle = if (tab == 2) "${saved.size} saved" else "Recent statuses",
       onBack = onBack,
       actions = {
-        if (tree != null && tab == 0) {
-          TextButton(onClick = { folderPicker.launch(StatusSaver.initialPickerUri()) }) {
+        if (tree != null && tab != 2) {
+          TextButton(onClick = { folderPicker.launch(StatusSaver.initialPickerUri(isBiz)) }) {
             Text("Change folder", color = com.example.ui.components.heroContentColor())
           }
         }
@@ -619,37 +625,45 @@ fun StatusSaverScreen(
       androidx.compose.material3.FilterChip(
         selected = tab == 0,
         onClick = { tab = 0 },
-        label = { Text("Statuses") },
+        label = { Text("WhatsApp") },
+        leadingIcon = { Icon(Icons.Outlined.Chat, null, modifier = Modifier.size(18.dp), tint = Color(0xFF22C55E)) },
         modifier = Modifier.testTag("status_tab_recent"),
       )
       androidx.compose.material3.FilterChip(
         selected = tab == 1,
-        onClick = { tab = 1; savedVersion++ },
+        onClick = { tab = 1 },
+        label = { Text("Business") },
+        leadingIcon = { Icon(Icons.Outlined.Storefront, null, modifier = Modifier.size(18.dp), tint = Color(0xFF0EA5E9)) },
+        modifier = Modifier.testTag("status_tab_business"),
+      )
+      androidx.compose.material3.FilterChip(
+        selected = tab == 2,
+        onClick = { tab = 2; savedVersion++ },
         label = { Text("Saved (${saved.size})") },
         modifier = Modifier.testTag("status_tab_saved"),
       )
     }
-    val list = if (tab == 0) statuses else saved
-    if (tab == 0 && tree == null) {
+    val list = if (tab != 2) statuses else saved
+    if (tab != 2 && tree == null) {
       Column(
         modifier = Modifier.fillMaxSize().padding(28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         Icon(Icons.Outlined.FileDownload, null, modifier = Modifier.size(56.dp), tint = Color(0xFF22C55E))
-        Text("Save WhatsApp statuses", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(if (isBiz) "Save WhatsApp Business statuses" else "Save WhatsApp statuses", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         InfoText(
           "Open a status in WhatsApp first, then choose the .Statuses folder here. The picker opens in the right place; just press \"Use this folder\"."
         )
-        Button(onClick = { folderPicker.launch(StatusSaver.initialPickerUri()) }, modifier = Modifier.testTag("status_pick")) {
+        Button(onClick = { folderPicker.launch(StatusSaver.initialPickerUri(isBiz)) }, modifier = Modifier.testTag("status_pick")) {
           Text("Choose status folder")
         }
       }
     } else if (!loading && list.isEmpty()) {
       EmptyState(
         Icons.Outlined.FolderOpen,
-        if (tab == 0) "No statuses found" else "Nothing saved yet",
-        if (tab == 0) "View a status in WhatsApp, then come back. If this stays empty, use \"Change folder\" and pick the .Statuses folder."
+        if (tab != 2) "No statuses found" else "Nothing saved yet",
+        if (tab != 2) "View a status in WhatsApp, then come back. If this stays empty, use \"Change folder\" and pick the .Statuses folder."
         else "Tap the green download button on a status and it will appear here.",
       )
     } else {
