@@ -261,6 +261,9 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun handleIntent(intent: Intent?) {
+    intent?.getStringExtra(com.example.widget.WidgetUpdater.EXTRA_ROUTE)?.let {
+      com.example.widget.WidgetNav.route.value = it
+    }
     if (intent?.action == Intent.ACTION_VIEW) {
       intent.dataString?.let { externalLaunchUri.value = it }
     }
@@ -549,6 +552,16 @@ private fun EncodalAppShell(
       launchSingleTop = true
       restoreState = true
     }
+  }
+
+  val widgetRoute = com.example.widget.WidgetNav.route.value
+  LaunchedEffect(widgetRoute) {
+    when (widgetRoute) {
+      "audio" -> navigateToTab(MusicRoute)
+      "video" -> navigateToTab(LibraryRoute)
+      "transfer" -> navigateToTab(TransferRoute)
+    }
+    if (widgetRoute != null) com.example.widget.WidgetNav.route.value = null
   }
 
   fun isSelected(route: Any): Boolean =
