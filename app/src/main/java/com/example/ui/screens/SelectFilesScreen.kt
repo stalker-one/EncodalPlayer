@@ -126,6 +126,8 @@ fun SelectFilesScreen(
   val photos = remember(all, query) { all.filter { it.type == MediaStoreItemType.IMAGE && matches(it) } }
   val songs = remember(all, query) { all.filter { it.type == MediaStoreItemType.AUDIO && matches(it) } }
   val recent = remember(all, query) { all.filter { matches(it) } }
+  val recentGroups = remember(recent) { groupByDay(recent) }
+  val largeFiles = remember(all, query) { all.filter { it.sizeBytes > 50L * 1024 * 1024 && matches(it) } }
 
   val toggle: (String) -> Unit = { k -> selected = if (k in selected) selected - k else selected + k }
   val toggleMany: (List<String>) -> Unit = { keys ->
@@ -182,10 +184,10 @@ fun SelectFilesScreen(
 
     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
       when (tab) {
-        0 -> MediaGroups(groupByDay(recent), selected, toggle, toggleMany)
+        0 -> MediaGroups(recentGroups, selected, toggle, toggleMany)
         1 ->
           FilesTab(
-            largeFiles = all.filter { it.sizeBytes > 50L * 1024 * 1024 && matches(it) },
+            largeFiles = largeFiles,
             selected = selected,
             onToggle = toggle,
             onToggleMany = toggleMany,
@@ -337,38 +339,39 @@ private fun Segmented(options: List<String>, index: Int, onSelect: (Int) -> Unit
 }
 
 @Composable
-private fun GroupCard(
+private fun GroupHeader(
   title: String,
   count: Int,
+  open: Boolean,
   allChecked: Boolean,
+  onToggleOpen: () -> Unit,
   onToggleAll: () -> Unit,
-  content: @Composable () -> Unit,
 ) {
-  var open by remember { mutableStateOf(true) }
   Surface(
     color = MaterialTheme.colorScheme.surface,
-    shape = RoundedCornerShape(24.dp),
-    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
+    shape = RoundedCornerShape(16.dp),
+    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth(),
   ) {
-    Column(modifier = Modifier.padding(bottom = 10.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
-        Spacer(Modifier.width(10.dp))
-        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-          Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-          Text("  ($count)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        }
-        Spacer(Modifier.width(12.dp))
-        SelectCircle(allChecked, onClick = onToggleAll)
+    Row(
+      modifier = Modifier.fillMaxWidth().clickable(onClick = onToggleOpen).padding(horizontal = 14.dp, vertical = 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
+      Spacer(Modifier.width(10.dp))
+      Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text("  ($count)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
       }
-      if (open) content()
+      Spacer(Modifier.width(12.dp))
+      SelectCircle(allChecked, onClick = onToggleAll)
     }
   }
 }
 
+/**
+ * Every row of thumbnails is its own lazy item, so only the rows on screen are composed no matter
+ * how many photos/videos a group holds. Groups are chunked once and remembered.
+ */
 @Composable
 private fun MediaGroups(
   groups: List<Group>,
@@ -380,26 +383,35 @@ private fun MediaGroups(
     EmptyHint("Nothing here yet")
     return
   }
-  LazyColumn(modifier = Modifier.fillMaxSize()) {
+  val rowsByGroup = remember(groups) { groups.associate { it.key to it.files.chunked(3) } }
+  var closed by remember { mutableStateOf(setOf<String>()) }
+  LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)) {
     groups.forEach { group ->
-      item(key = group.key) {
-        val keys = group.files.map { it.contentUri }
-        GroupCard(group.title, group.files.size, keys.all { it in selected }, { onToggleMany(keys) }) {
-          Column(
-            modifier = Modifier.padding(horizontal = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+      val isOpen = group.key !in closed
+      item(key = group.key, contentType = "header") {
+        GroupHeader(
+          title = group.title,
+          count = group.files.size,
+          open = isOpen,
+          allChecked = group.files.all { it.contentUri in selected },
+          onToggleOpen = { closed = if (isOpen) closed + group.key else closed - group.key },
+          onToggleAll = { onToggleMany(group.files.map { it.contentUri }) },
+        )
+      }
+      if (isOpen) {
+        val rows = rowsByGroup[group.key].orEmpty()
+        items(rows.size, key = { "${group.key}#$it" }, contentType = { "row" }) { i ->
+          val row = rows[i]
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            group.files.chunked(3).forEach { row ->
-              Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { f -> MediaTile(f, f.contentUri in selected, { onToggle(f.contentUri) }, Modifier.weight(1f)) }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-              }
-            }
+            row.forEach { f -> MediaTile(f, f.contentUri in selected, { onToggle(f.contentUri) }, Modifier.weight(1f)) }
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
           }
         }
       }
     }
-    item { Spacer(Modifier.height(12.dp)) }
   }
 }
 
@@ -434,7 +446,8 @@ private fun SegmentedMedia(
   Column(modifier = Modifier.fillMaxSize()) {
     Segmented(options, idx) { idx = it }
     Box(modifier = Modifier.weight(1f)) {
-      MediaGroups(if (idx == 0) groupByDay(files) else groupByFolder(files), selected, onToggle, onToggleMany)
+      val groups = remember(files, idx) { if (idx == 0) groupByDay(files) else groupByFolder(files) }
+      MediaGroups(groups, selected, onToggle, onToggleMany)
     }
   }
 }
@@ -466,7 +479,8 @@ private fun FilesTab(
         Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
         Text("  Large Files (larger than 50MB)", style = MaterialTheme.typography.titleMedium)
       }
-      MediaGroups(groupByFolder(largeFiles), selected, onToggle, onToggleMany)
+      val groups = remember(largeFiles) { groupByFolder(largeFiles) }
+      MediaGroups(groups, selected, onToggle, onToggleMany)
     }
     return
   }
