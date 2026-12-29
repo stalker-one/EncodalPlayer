@@ -327,7 +327,15 @@ private fun EncodalAppShell(
         !(hasSelectedVisualMediaAccess && isVisualMediaPermission) &&
           ContextCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED
       }
-    if (missingPermissions.isNotEmpty()) {
+    // On Android 11+ "All files access" covers every media type, so ask for just that one first
+    // and only fall back to the individual media permissions if the user declines it.
+    val allFilesPending =
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+        !android.os.Environment.isExternalStorageManager() &&
+        !context.getSharedPreferences("encodal_me", android.content.Context.MODE_PRIVATE).getBoolean("asked_all_files", false)
+    val hasAllFiles =
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && android.os.Environment.isExternalStorageManager()
+    if (missingPermissions.isNotEmpty() && !allFilesPending && !hasAllFiles) {
       mediaPermissionLauncher.launch(mediaPermissions)
     }
     // The ViewModel observer performs the initial scan when permissions are already granted.
@@ -519,6 +527,7 @@ private fun EncodalAppShell(
           onClick = {
             context.getSharedPreferences("encodal_me", android.content.Context.MODE_PRIVATE).edit().putBoolean("asked_all_files", true).apply()
             askAllFiles = false
+            mediaPermissionLauncher.launch(mediaPermissions)
           }
         ) { Text("Not now") }
       },
