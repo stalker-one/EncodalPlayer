@@ -77,6 +77,31 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <receiver android:name=".widget.PlayerLargeWidget" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_player_large_info" />
+        </receiver>
+
+        <receiver android:name=".widget.PlayerMiniWidget" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_player_mini_info" />
+        </receiver>
+
+        <receiver android:name=".widget.AudioWidget" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_audio_info" />
+        </receiver>
+
+        <receiver android:name=".widget.VideoWidget" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_video_info" />
+        </receiver>
+
+        <receiver android:name=".widget.TransferWidget" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_transfer_info" />
+        </receiver>
+
         <service
             android:name=".player.PlaybackService"
             android:exported="true"

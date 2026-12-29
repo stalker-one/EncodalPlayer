@@ -241,6 +241,32 @@ class PlaybackService : MediaSessionService() {
       }
     )
 
+    // Keep the home-screen widgets in step with what is playing.
+    player.addListener(
+      object : Player.Listener {
+        private fun push() {
+          runCatching {
+            val md = player.mediaMetadata
+            val title = md.title?.toString().orEmpty()
+            com.example.widget.WidgetState.save(
+              this@PlaybackService,
+              title.takeIf { it.isNotBlank() },
+              md.artist?.toString(),
+              player.isPlaying,
+              player.mediaItemCount > 0,
+            )
+            com.example.widget.WidgetUpdater.refreshAll(this@PlaybackService)
+          }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) = push()
+
+        override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) = push()
+
+        override fun onMediaMetadataChanged(mediaMetadata: androidx.media3.common.MediaMetadata) = push()
+      }
+    )
+
     PlayerSessionBridge.updateAudioSessionId(player.audioSessionId)
 
     player.addAnalyticsListener(
@@ -295,6 +321,18 @@ class PlaybackService : MediaSessionService() {
       MediaSession.Builder(this, player)
         .setSessionActivity(sessionActivityPendingIntent)
         .build()
+  }
+
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    val player = mediaSession?.player
+    if (player != null) {
+      when (intent?.action) {
+        com.example.widget.WidgetUpdater.ACTION_TOGGLE -> if (player.isPlaying) player.pause() else player.play()
+        com.example.widget.WidgetUpdater.ACTION_NEXT -> player.seekToNextMediaItem()
+        com.example.widget.WidgetUpdater.ACTION_PREV -> player.seekToPreviousMediaItem()
+      }
+    }
+    return super.onStartCommand(intent, flags, startId)
   }
 
   override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =

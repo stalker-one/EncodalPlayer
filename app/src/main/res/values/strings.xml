@@ -30,4 +30,9 @@
     <string name="cd_equalizer">Audio equalizer</string>
     <string name="cd_pip">Picture in Picture</string>
     <string name="cd_favorite">Toggle favorite</string>
+    <string name="widget_desc_player">Music player with play, previous and next</string>
+    <string name="widget_desc_mini">Compact now-playing controls</string>
+    <string name="widget_desc_audio">Open your audio playlists</string>
+    <string name="widget_desc_video">Open your video library and playlists</string>
+    <string name="widget_desc_transfer">Send or receive files</string>
 </resources>
