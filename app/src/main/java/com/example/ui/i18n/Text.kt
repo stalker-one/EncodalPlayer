@@ -94,7 +94,7 @@ fun Text(
     softWrap = softWrap,
     maxLines = maxLines,
     minLines = minLines,
-    onTextLayout = onTextLayout,
+    onTextLayout = onTextLayout ?: {},
     style = style,
   )
 }
