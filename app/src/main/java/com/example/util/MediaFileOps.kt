@@ -35,8 +35,22 @@ object MediaFileOps {
     data class Needs(val sender: IntentSender) : Result
   }
 
-  fun share(context: Context, uri: String, title: String, mimeType: String) {
+  /**
+   * file:// URIs (hidden-folder scan, received files) can't leave the app on Android 7+
+   * (FileUriExposedException), so they are wrapped in a FileProvider content:// URI.
+   */
+  fun shareableUri(context: Context, uri: String): Uri {
     val parsed = Uri.parse(uri)
+    if (parsed.scheme != "file") return parsed
+    val file = java.io.File(parsed.path ?: return parsed)
+    return runCatching {
+        androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+      }
+      .getOrDefault(parsed)
+  }
+
+  fun share(context: Context, uri: String, title: String, mimeType: String) {
+    val parsed = shareableUri(context, uri)
     val send =
       Intent(Intent.ACTION_SEND).apply {
         type = mimeType.ifBlank { "*/*" }
@@ -44,9 +58,11 @@ object MediaFileOps {
         putExtra(Intent.EXTRA_TITLE, title)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
       }
-    context.startActivity(
-      Intent.createChooser(send, "Share $title").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    )
+    runCatching {
+      context.startActivity(
+        Intent.createChooser(send, "Share $title").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      )
+    }
   }
 
   fun shareMany(context: Context, uris: List<String>) {
@@ -54,12 +70,16 @@ object MediaFileOps {
     val send =
       Intent(Intent.ACTION_SEND_MULTIPLE).apply {
         type = "*/*"
-        putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris.map { Uri.parse(it) }))
+        val shared = uris.map { shareableUri(context, it) }
+        putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(shared))
+        clipData = android.content.ClipData.newRawUri("files", shared.first()).also { c -> shared.drop(1).forEach { c.addItem(android.content.ClipData.Item(it)) } }
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
       }
-    context.startActivity(
-      Intent.createChooser(send, "Share ${uris.size} items").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    )
+    runCatching {
+      context.startActivity(
+        Intent.createChooser(send, "Share ${uris.size} items").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      )
+    }
   }
 
   fun rename(context: Context, uri: String, newBaseName: String, consentGranted: Boolean = false): Result {
