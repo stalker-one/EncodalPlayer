@@ -61,25 +61,49 @@ object HiddenMediaScanner {
             else -> continue
           }
         if ("${f.name}|${f.length()}" in known) continue
-        val rel = dir.relativeTo(root).path
-        out +=
-          DeviceMediaFile(
-            id = (f.absolutePath.hashCode().toLong() and 0x7fffffffL) + 5_000_000_000L,
-            contentUri = Uri.fromFile(f).toString(),
-            title = f.nameWithoutExtension,
-            displayName = f.name,
-            mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream",
-            durationMs = 0L,
-            sizeBytes = f.length(),
-            width = 0,
-            height = 0,
-            dateAddedSeconds = f.lastModified() / 1000L,
-            bucketId = "hidden:" + dir.absolutePath,
-            folderName = dir.name,
-            relativePath = "$rel/",
-            type = type,
-          )
+        out += build(root, f, dir, type, ext)
       }
+    }
+  }
+
+  private fun typeOf(ext: String): MediaStoreItemType? =
+    when (ext) {
+      in video -> MediaStoreItemType.VIDEO
+      in audio -> MediaStoreItemType.AUDIO
+      in image -> MediaStoreItemType.IMAGE
+      else -> null
+    }
+
+  private fun build(root: File, f: File, dir: File, type: MediaStoreItemType, ext: String): DeviceMediaFile {
+    val rel = dir.relativeTo(root).path
+    return DeviceMediaFile(
+      id = (f.absolutePath.hashCode().toLong() and 0x7fffffffL) + 5_000_000_000L,
+      contentUri = Uri.fromFile(f).toString(),
+      title = f.nameWithoutExtension,
+      displayName = f.name,
+      mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream",
+      durationMs = 0L,
+      sizeBytes = f.length(),
+      width = 0,
+      height = 0,
+      dateAddedSeconds = f.lastModified() / 1000L,
+      bucketId = "hidden:" + dir.absolutePath,
+      folderName = dir.name,
+      relativePath = "$rel/",
+      type = type,
+    )
+  }
+
+  /** Rebuild the previous scan result from a saved list of paths (no storage walk needed). */
+  fun fromPaths(paths: List<String>): List<DeviceMediaFile> {
+    val root = Environment.getExternalStorageDirectory() ?: return emptyList()
+    return paths.mapNotNull { path ->
+      val f = File(path)
+      if (!f.isFile) return@mapNotNull null
+      val ext = f.extension.lowercase()
+      val type = typeOf(ext) ?: return@mapNotNull null
+      val dir = f.parentFile ?: return@mapNotNull null
+      build(root, f, dir, type, ext)
     }
   }
 }

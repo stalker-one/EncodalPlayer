@@ -110,7 +110,12 @@ open class MediaStoreRepository(
   private val contentResolver: ContentResolver?,
   private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
-  constructor(context: Context) : this(context.contentResolver, Dispatchers.IO)
+  constructor(context: Context) : this(context.contentResolver, Dispatchers.IO) {
+    hiddenCacheFile = java.io.File(context.filesDir, "hidden_media_paths.txt")
+  }
+
+  private var hiddenCacheFile: java.io.File? = null
+  @Volatile private var hiddenDiskLoaded = false
 
   @Volatile var includeHidden: Boolean = false
 
@@ -134,6 +139,14 @@ open class MediaStoreRepository(
 
   private fun hiddenFiles(base: List<DeviceMediaFile>): List<DeviceMediaFile> {
     if (!HiddenMediaScanner.hasAccess()) return emptyList()
+    if (!hiddenDiskLoaded) {
+      hiddenDiskLoaded = true
+      // Show last time's hidden files immediately; the background rescan below refreshes them.
+      runCatching {
+        val saved = hiddenCacheFile?.takeIf { it.exists() }?.readLines().orEmpty()
+        if (saved.isNotEmpty()) hiddenCache = HiddenMediaScanner.fromPaths(saved)
+      }
+    }
     val stale =
       System.currentTimeMillis() - hiddenCachedAt > 5 * 60_000L || hiddenGen != HiddenMediaScanner.generation
     if (stale && hiddenScanning.compareAndSet(false, true)) {
@@ -141,6 +154,12 @@ open class MediaStoreRepository(
         try {
           val gen = HiddenMediaScanner.generation
           hiddenCache = runCatching { HiddenMediaScanner.scan(base) }.getOrDefault(emptyList())
+          runCatching {
+            hiddenCacheFile?.writeText(
+              hiddenCache.filter { it.contentUri.startsWith("file:") }
+                .joinToString("\n") { Uri.parse(it.contentUri).path.orEmpty() }
+            )
+          }
           hiddenCachedAt = System.currentTimeMillis()
           hiddenGen = gen
           onHiddenScanned?.invoke()
