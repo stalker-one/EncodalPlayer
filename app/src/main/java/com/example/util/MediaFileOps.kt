@@ -71,6 +71,7 @@ object MediaFileOps {
       val f = java.io.File(target.path ?: return Result.Failed("File not found"))
       val ext = f.extension
       val dest = java.io.File(f.parentFile, if (ext.isEmpty()) cleaned else "$cleaned.$ext")
+      com.example.data.repository.HiddenMediaScanner.invalidate()
       return if (f.renameTo(dest)) Result.Done("Renamed to ${dest.name}", Uri.fromFile(dest)) else Result.Failed("Rename failed")
     }
 
@@ -128,7 +129,7 @@ object MediaFileOps {
   fun deletePlainFile(uri: Uri): Result {
     val path = uri.path ?: return Result.Failed("File not found")
     return try {
-      if (java.io.File(path).delete()) Result.Done("Deleted") else Result.Failed("Could not delete — allow All files access in Settings")
+      if (java.io.File(path).delete()) { com.example.data.repository.HiddenMediaScanner.invalidate(); Result.Done("Deleted") } else Result.Failed("Could not delete — allow All files access in Settings")
     } catch (e: Exception) {
       Result.Failed(e.message ?: "Delete failed")
     }

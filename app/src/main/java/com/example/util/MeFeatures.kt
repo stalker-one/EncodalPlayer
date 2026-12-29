@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.MediaStore
@@ -93,6 +94,67 @@ object PrivateVault {
     }
 }
 
+/** Recycle Bin for plain files (hidden / .nomedia folders) that MediaStore cannot trash. */
+object PlainTrash {
+  private const val PREFS = "encodal_plain_trash"
+  private const val DAYS_30 = 30L * 86_400L
+
+  private fun dir(): java.io.File =
+    java.io.File(Environment.getExternalStorageDirectory(), ".encodal_trash").also {
+      it.mkdirs()
+      runCatching { java.io.File(it, ".nomedia").createNewFile() }
+    }
+
+  private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+  fun trash(context: Context, uri: Uri): MediaFileOps.Result {
+    val src = java.io.File(uri.path ?: return MediaFileOps.Result.Failed("File not found"))
+    val dest = java.io.File(dir(), "${System.currentTimeMillis()}__${src.name}")
+    return if (src.renameTo(dest)) {
+      prefs(context).edit().putString(dest.name, "${src.absolutePath}|${System.currentTimeMillis() / 1000}").apply()
+      com.example.data.repository.HiddenMediaScanner.invalidate()
+      MediaFileOps.Result.Done("Moved to Recycle Bin")
+    } else {
+      MediaFileOps.Result.Failed("Could not move — allow All files access in Settings")
+    }
+  }
+
+  private fun typeOf(name: String): Int =
+    when (name.substringAfterLast('.', "").lowercase()) {
+      "mp4", "mkv", "webm", "avi", "mov", "3gp", "flv", "wmv", "m4v", "ts", "mpg", "mpeg" -> MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+      "mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "wma", "amr" -> MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO
+      else -> MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE
+    }
+
+  fun list(context: Context): List<RecycleBin.Item> {
+    val p = prefs(context)
+    return dir().listFiles().orEmpty().filter { it.isFile && it.name != ".nomedia" }.map { f ->
+      val trashedAt = p.getString(f.name, null)?.substringAfter('|')?.toLongOrNull() ?: (f.lastModified() / 1000)
+      RecycleBin.Item(Uri.fromFile(f), f.name.substringAfter("__"), f.length(), typeOf(f.name), trashedAt + DAYS_30)
+    }
+  }
+
+  fun restore(context: Context, uris: List<Uri>) {
+    val p = prefs(context)
+    uris.forEach { u ->
+      val f = java.io.File(u.path ?: return@forEach)
+      val orig = p.getString(f.name, null)?.substringBefore('|')
+      val target = java.io.File(orig ?: java.io.File(Environment.getExternalStorageDirectory(), "Restored/" + f.name.substringAfter("__")).path)
+      target.parentFile?.mkdirs()
+      if (f.renameTo(target)) p.edit().remove(f.name).apply()
+    }
+    com.example.data.repository.HiddenMediaScanner.invalidate()
+  }
+
+  fun deleteForever(context: Context, uris: List<Uri>) {
+    val p = prefs(context)
+    uris.forEach { u ->
+      val f = java.io.File(u.path ?: return@forEach)
+      if (f.delete()) p.edit().remove(f.name).apply()
+    }
+  }
+}
+
 /** MediaStore trash (Android 11+): deleted files wait here and can be restored. */
 object RecycleBin {
   val supported: Boolean
@@ -113,9 +175,11 @@ object RecycleBin {
   }
 
   suspend fun list(context: Context): List<Item> =
-    withContext(Dispatchers.IO) {
-      if (!supported) return@withContext emptyList()
-      runCatching {
+    withContext(Dispatchers.IO) { listMediaStore(context) + runCatching { PlainTrash.list(context) }.getOrDefault(emptyList()) }
+
+  private fun listMediaStore(context: Context): List<Item> {
+      if (!supported) return emptyList()
+      return runCatching {
           val args =
             Bundle().apply {
               putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY)
@@ -155,7 +219,9 @@ object RecycleBin {
 
   /** Moves a file to the bin. The system sheet performs it once the user agrees. */
   fun trash(context: Context, uri: String, consentGranted: Boolean): MediaFileOps.Result {
-    if (!supported || !MediaFileOps.isMediaStoreItem(Uri.parse(uri))) return MediaFileOps.delete(context, uri, consentGranted)
+    val parsedUri = Uri.parse(uri)
+    if (parsedUri.scheme == "file") return PlainTrash.trash(context, parsedUri)
+    if (!supported || !MediaFileOps.isMediaStoreItem(parsedUri)) return MediaFileOps.delete(context, uri, consentGranted)
     return if (consentGranted) {
       MediaFileOps.Result.Done("Moved to Recycle Bin")
     } else {
@@ -169,11 +235,9 @@ object RecycleBin {
   fun trashMany(context: Context, uris: List<String>, consentGranted: Boolean): MediaFileOps.Result {
     val allParsed = uris.map { Uri.parse(it) }
     // Plain-file items (hidden-folder scan) can't go through the system sheet: delete them directly.
-    allParsed.filterNot { MediaFileOps.isMediaStoreItem(it) }.forEach {
-      if (it.scheme == "file") MediaFileOps.deletePlainFile(it)
-    }
+    allParsed.filter { it.scheme == "file" }.forEach { PlainTrash.trash(context, it) }
     val parsed = allParsed.filter { MediaFileOps.isMediaStoreItem(it) }
-    if (parsed.isEmpty()) return MediaFileOps.Result.Done("Deleted")
+    if (parsed.isEmpty()) return MediaFileOps.Result.Done("Moved to Recycle Bin")
     if (!supported) {
       return if (consentGranted) MediaFileOps.Result.Done("Deleted")
       else MediaFileOps.Result.Needs(MediaStore.createDeleteRequest(context.contentResolver, parsed).intentSender)
@@ -182,19 +246,29 @@ object RecycleBin {
     else MediaFileOps.Result.Needs(MediaStore.createTrashRequest(context.contentResolver, parsed, true).intentSender)
   }
 
-  fun restore(context: Context, uris: List<Uri>, consentGranted: Boolean): MediaFileOps.Result =
-    if (consentGranted) {
+  fun restore(context: Context, allUris: List<Uri>, consentGranted: Boolean): MediaFileOps.Result {
+    val plain = allUris.filter { it.scheme == "file" }
+    if (plain.isNotEmpty()) PlainTrash.restore(context, plain)
+    val uris = allUris.filter { it.scheme != "file" }
+    if (uris.isEmpty()) return MediaFileOps.Result.Done("Restored")
+    return if (consentGranted) {
       MediaFileOps.Result.Done("Restored")
     } else {
       MediaFileOps.Result.Needs(MediaStore.createTrashRequest(context.contentResolver, uris, false).intentSender)
     }
+  }
 
-  fun deleteForever(context: Context, uris: List<Uri>, consentGranted: Boolean): MediaFileOps.Result =
-    if (consentGranted) {
+  fun deleteForever(context: Context, allUris: List<Uri>, consentGranted: Boolean): MediaFileOps.Result {
+    val plain = allUris.filter { it.scheme == "file" }
+    if (plain.isNotEmpty()) PlainTrash.deleteForever(context, plain)
+    val uris = allUris.filter { it.scheme != "file" }
+    if (uris.isEmpty()) return MediaFileOps.Result.Done("Deleted permanently")
+    return if (consentGranted) {
       MediaFileOps.Result.Done("Deleted permanently")
     } else {
       MediaFileOps.Result.Needs(MediaStore.createDeleteRequest(context.contentResolver, uris).intentSender)
     }
+  }
 }
 
 /** Lists WhatsApp statuses from a folder the user granted, and saves them to the gallery. */
