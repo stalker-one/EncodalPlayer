@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
 
 object ThumbnailHelper {
   private val maxMemoryKb = (Runtime.getRuntime().maxMemory() / 1024L).toInt()
-  private val cacheSizeKb = (maxMemoryKb / 12).coerceIn(4 * 1024, 24 * 1024)
+  private val cacheSizeKb = (maxMemoryKb / 8).coerceIn(8 * 1024, 48 * 1024)
 
   private val memoryCache =
     object : LruCache<String, ImageBitmap>(cacheSizeKb) {
@@ -29,6 +29,7 @@ object ThumbnailHelper {
     }
 
   private val extractionLimiter = Semaphore(3)
+  private val imageLimiter = Semaphore(4)
 
   fun getCachedThumbnail(uriString: String): ImageBitmap? = memoryCache.get(uriString)
 
@@ -44,6 +45,18 @@ object ThumbnailHelper {
 
     return withContext(Dispatchers.IO) {
       memoryCache.get(uriString)?.let { return@withContext it }
+
+      // Fast path: the system keeps ready-made thumbnails for every MediaStore item.
+      val parsed = Uri.parse(uriString)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && parsed.scheme == "content" && parsed.authority == "media") {
+        val sys =
+          runCatching { context.contentResolver.loadThumbnail(parsed, android.util.Size(320, 320), null) }.getOrNull()
+        if (sys != null) {
+          val img = sys.asImageBitmap()
+          memoryCache.put(uriString, img)
+          return@withContext img
+        }
+      }
 
       val thumbDir = File(context.cacheDir, "video_thumbs").apply { mkdirs() }
       if (thumbDir.list()?.size?.rem(200) == 0) com.example.util.CacheCleaner.trimDir(thumbDir, 60L * 1024 * 1024)
@@ -61,7 +74,7 @@ object ThumbnailHelper {
       }
 
       if (isImage) {
-        val decoded = decodeSampledImage(context, Uri.parse(uriString), 384, 384)
+        val decoded = imageLimiter.withPermit { decodeSampledImage(context, Uri.parse(uriString), 384, 384) }
         if (decoded != null) {
           FileOutputStream(thumbFile).use { out ->
             decoded.compress(Bitmap.CompressFormat.JPEG, 82, out)
