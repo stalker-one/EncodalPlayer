@@ -93,7 +93,11 @@ class TransferViewModel(private val app: Application) : ViewModel() {
         if (owner != null && _state.value.mode == TransferMode.SEND) scanForDevices()
       }
     }
-    _state.update { it.copy(deviceName = Build.MODEL ?: "This device", history = historyStore.load()) }
+    _state.update { it.copy(deviceName = Build.MODEL ?: "This device") }
+    viewModelScope.launch {
+      val loaded = withContext(Dispatchers.IO) { historyStore.load() }
+      _state.update { it.copy(history = loaded) }
+    }
   }
 
   private fun nameForHost(host: String): String =
@@ -347,7 +351,8 @@ class TransferViewModel(private val app: Application) : ViewModel() {
     scanJob =
       viewModelScope.launch {
         _state.update { it.copy(scanning = true) }
-        val own = PeerDiscovery.localIpv4()
+        delay(250) // let the first frame draw before network work starts
+        val own = withContext(Dispatchers.IO) { runCatching { PeerDiscovery.localIpv4() }.getOrNull() }
         val peers =
           runCatching { PeerDiscovery.scan() }.getOrDefault(emptyList()).filter { it.host != own }
         _state.update { state ->
