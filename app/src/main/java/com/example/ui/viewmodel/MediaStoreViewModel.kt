@@ -76,6 +76,7 @@ class MediaStoreViewModel(
   }
 
   init {
+    repository.onHiddenScanned = { refresh() }
     observeDeviceMediaStore()
   }
 
@@ -193,7 +194,8 @@ class MediaStoreViewModel(
 
   fun refresh() {
     viewModelScope.launch {
-      loadState.value = MediaStoreLoadState.Loading
+      // Keep showing the current list while rescanning instead of blanking the screen.
+      if (loadState.value !is MediaStoreLoadState.Success) loadState.value = MediaStoreLoadState.Loading
       try {
         val folders = repository.queryCategorizedMediaFolders()
         loadState.value = MediaStoreLoadState.Success(folders)

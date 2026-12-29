@@ -17,6 +17,8 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -118,9 +120,31 @@ open class MediaStoreRepository(
       val audio = queryAudioFiles()
       val images = queryImageFiles()
       val base = videos + audio + images
-      val hidden = if (includeHidden) runCatching { HiddenMediaScanner.scan(base) }.getOrDefault(emptyList()) else emptyList()
-      categorizeIntoFolders(base + hidden)
+      categorizeIntoFolders(base + if (includeHidden) hiddenFiles(base) else emptyList())
     }
+
+  // Walking the whole storage is slow, so it runs in the background and the last result is reused.
+  @Volatile private var hiddenCache: List<DeviceMediaFile> = emptyList()
+  @Volatile private var hiddenCachedAt = 0L
+  private val hiddenScanning = java.util.concurrent.atomic.AtomicBoolean(false)
+  private val hiddenScope = CoroutineScope(SupervisorJob() + ioDispatcher)
+  var onHiddenScanned: (() -> Unit)? = null
+
+  private fun hiddenFiles(base: List<DeviceMediaFile>): List<DeviceMediaFile> {
+    val stale = System.currentTimeMillis() - hiddenCachedAt > 5 * 60_000L
+    if (stale && hiddenScanning.compareAndSet(false, true)) {
+      hiddenScope.launch {
+        try {
+          hiddenCache = runCatching { HiddenMediaScanner.scan(base) }.getOrDefault(emptyList())
+          hiddenCachedAt = System.currentTimeMillis()
+          onHiddenScanned?.invoke()
+        } finally {
+          hiddenScanning.set(false)
+        }
+      }
+    }
+    return hiddenCache
+  }
 
   open fun observeCategorizedMediaFolders(): Flow<List<DeviceMediaFolder>> =
     callbackFlow {
