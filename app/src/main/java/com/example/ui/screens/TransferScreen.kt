@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
@@ -863,7 +864,7 @@ private fun HistoryDeviceCard(entries: List<HistoryEntry>, onOpenEntry: (History
         Row(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(10.dp),
-          modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { detail = e }.padding(vertical = 4.dp),
+          modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { if (e.success && e.uri.isNotBlank()) onOpenEntry(e) else detail = e }.padding(vertical = 4.dp),
         ) {
           Icon(
             if (e.direction == HistoryDirection.SENT) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
@@ -884,6 +885,9 @@ private fun HistoryDeviceCard(entries: List<HistoryEntry>, onOpenEntry: (History
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+          }
+          IconButton(onClick = { detail = e }, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Default.Info, contentDescription = "Details", modifier = Modifier.size(18.dp))
           }
         }
       }
