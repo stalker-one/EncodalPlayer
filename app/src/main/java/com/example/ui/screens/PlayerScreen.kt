@@ -1173,7 +1173,7 @@ private fun shareCurrent(context: android.content.Context, entry: com.example.da
       send.putExtra(android.content.Intent.EXTRA_TEXT, entry.uri)
     } else {
       send.type = entry.mimeType.ifBlank { "video/*" }
-      send.putExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri.parse(entry.uri))
+      send.putExtra(android.content.Intent.EXTRA_STREAM, com.example.util.MediaFileOps.shareableUri(context, entry.uri))
       send.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(android.content.Intent.createChooser(send, entry.title).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))

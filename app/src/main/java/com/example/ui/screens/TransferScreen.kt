@@ -772,8 +772,9 @@ private fun RadarPulse(active: Boolean) {
   }
 }
 
-private fun shareViaBluetooth(context: android.content.Context, uris: List<Uri>) {
-  if (uris.isEmpty()) return
+private fun shareViaBluetooth(context: android.content.Context, rawUris: List<Uri>) {
+  if (rawUris.isEmpty()) return
+  val uris = rawUris.map { com.example.util.MediaFileOps.shareableUri(context, it.toString()) }
   val base =
     Intent(Intent.ACTION_SEND_MULTIPLE).apply {
       type = "*/*"
@@ -1174,7 +1175,7 @@ private fun HeroCircle(label: String, icon: androidx.compose.ui.graphics.vector.
 
 /** Fallback for apk / documents / archives: let Android's viewer for that type open the saved file. */
 private fun openReceivedExternally(context: android.content.Context, file: IncomingFile) {
-  val uri = file.uri?.let(android.net.Uri::parse) ?: return
+  val uri = file.uri?.let { com.example.util.MediaFileOps.shareableUri(context, it) } ?: return
   val intent =
     android.content.Intent(android.content.Intent.ACTION_VIEW)
       .setDataAndType(uri, file.mimeType)

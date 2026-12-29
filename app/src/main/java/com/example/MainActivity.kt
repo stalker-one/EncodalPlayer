@@ -587,6 +587,7 @@ private fun EncodalAppShell(
   val scope = rememberCoroutineScope()
   var pendingRetry by remember { mutableStateOf<(() -> Unit)?>(null) }
   var renameTarget by remember { mutableStateOf<MediaTarget?>(null) }
+  var propertiesTarget by remember { mutableStateOf<MediaTarget?>(null) }
   var trimTarget by remember { mutableStateOf<MediaTarget?>(null) }
   var trackMenuTarget by remember { mutableStateOf<MediaTarget?>(null) }
   var showLegal by remember { mutableStateOf(false) }
@@ -676,7 +677,7 @@ private fun EncodalAppShell(
       MediaMenuAction.RENAME -> renameTarget = target
       MediaMenuAction.DELETE -> doDelete(target, false)
       MediaMenuAction.CUT -> trimTarget = target
-      MediaMenuAction.PROPERTIES -> say("${target.title} • ${target.mimeType}")
+      MediaMenuAction.PROPERTIES -> propertiesTarget = target
       MediaMenuAction.SEND_TRANSFER -> {
         pendingTransferUris = listOf(Uri.parse(target.uri))
         navigateToTab(TransferRoute)
@@ -1324,6 +1325,28 @@ private fun EncodalAppShell(
               else -> onMediaAction(action, t)
             }
           },
+      )
+    }
+
+    propertiesTarget?.let { t ->
+      val e = t.entry
+      val plain = if (t.uri.startsWith("file:")) Uri.parse(t.uri).path else null
+      val size = e?.fileSizeBytes?.takeIf { it > 0 } ?: plain?.let { java.io.File(it).length() } ?: 0L
+      AlertDialog(
+        onDismissRequest = { propertiesTarget = null },
+        title = { Text("Details") },
+        text = {
+          Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+            Text("Name: ${t.title}")
+            Text("Type: ${t.mimeType.ifBlank { "unknown" }}")
+            if (size > 0) Text("Size: ${com.example.util.formatFileSize(size)}")
+            if (e != null && e.durationMs > 0) Text("Duration: ${com.example.util.formatDuration(e.durationMs)}")
+            if (e != null && e.width > 0 && e.height > 0) Text("Resolution: ${e.width} x ${e.height}")
+            if (e != null && e.folderName.isNotBlank()) Text("Folder: ${e.folderName}")
+            Text("Location: ${plain ?: Uri.decode(t.uri)}")
+          }
+        },
+        confirmButton = { TextButton(onClick = { propertiesTarget = null }) { Text("Close") } },
       )
     }
 
