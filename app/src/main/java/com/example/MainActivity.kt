@@ -478,6 +478,13 @@ private fun EncodalAppShell(
   val currentDestination = navBackStackEntry?.destination
   val isPlayerScreen = currentDestination?.hasRoute<PlayerRoute>() == true
   val isPickerScreen = currentDestination?.hasRoute<TransferPickRoute>() == true
+  // Only the player may rotate; every other screen is forced back to portrait.
+  androidx.compose.runtime.LaunchedEffect(isPlayerScreen) {
+    if (!isPlayerScreen) {
+      (context as? android.app.Activity)?.requestedOrientation =
+        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    }
+  }
 
   val tabs =
     listOf(
