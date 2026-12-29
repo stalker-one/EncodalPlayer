@@ -406,7 +406,7 @@ private fun MediaGroups(
 @Composable
 private fun MediaTile(file: DeviceMediaFile, checked: Boolean, onClick: () -> Unit, modifier: Modifier) {
   Box(modifier = modifier.aspectRatio(1f).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick)) {
-    MediaThumbnailBox(entry = file.toMediaEntryEntity(), showFormatBadge = false, modifier = Modifier.fillMaxSize())
+    MediaThumbnailBox(entry = remember(file.contentUri) { file.toMediaEntryEntity() }, showFormatBadge = false, modifier = Modifier.fillMaxSize())
     if (file.type == MediaStoreItemType.VIDEO && file.durationMs > 0) {
       Text(
         formatDuration(file.durationMs),
