@@ -38,6 +38,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.Delete
@@ -644,6 +646,7 @@ fun StatusSaverScreen(
       )
     }
     val list = if (tab != 2) statuses else saved
+    val savedNames = remember(saved) { saved.map { it.name }.toSet() }
     if (tab != 2 && tree == null) {
       Column(
         modifier = Modifier.fillMaxSize().padding(28.dp),
@@ -691,22 +694,55 @@ fun StatusSaverScreen(
                 modifier = Modifier.align(Alignment.Center).size(34.dp).background(Color.Black.copy(alpha = 0.4f), CircleShape),
               )
             }
-            if (tab == 0) {
+            val alreadySaved = status.name in savedNames
+            if (tab != 2) {
+              if (alreadySaved) {
+                Icon(
+                  Icons.Default.Check,
+                  "Saved",
+                  tint = Color.White,
+                  modifier =
+                    Modifier.align(Alignment.BottomEnd).padding(6.dp).size(30.dp)
+                      .background(Color(0xFF0EA5E9), CircleShape).padding(5.dp),
+                )
+              } else {
+                IconButton(
+                  onClick = {
+                    scope.launch {
+                      val ok = StatusSaver.save(context, status)
+                      if (ok) savedVersion++
+                      Toast.makeText(context, if (ok) "Saved — see the Saved tab" else "Could not save", Toast.LENGTH_SHORT).show()
+                    }
+                  },
+                  modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp).size(42.dp),
+                ) {
+                  Icon(
+                    Icons.Outlined.FileDownload,
+                    "Save",
+                    tint = Color.White,
+                    modifier = Modifier.background(Color(0xFF22C55E), CircleShape).padding(6.dp).size(26.dp),
+                  )
+                }
+              }
+            } else {
               IconButton(
                 onClick = {
                   scope.launch {
-                    val ok = StatusSaver.save(context, status)
-                    if (ok) savedVersion++
-                    Toast.makeText(context, if (ok) "Saved — see the Saved tab" else "Could not save", Toast.LENGTH_SHORT).show()
+                    val ok = StatusSaver.deleteSaved(context, status)
+                    if (ok) {
+                      saved = saved.filterNot { it.uri == status.uri }
+                      savedVersion++
+                    }
+                    Toast.makeText(context, if (ok) "Removed" else "Could not remove", Toast.LENGTH_SHORT).show()
                   }
                 },
-                modifier = Modifier.align(Alignment.BottomEnd).size(38.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp).size(42.dp),
               ) {
                 Icon(
-                  Icons.Outlined.FileDownload,
-                  "Save",
+                  Icons.Default.Delete,
+                  "Remove",
                   tint = Color.White,
-                  modifier = Modifier.background(Color(0xFF22C55E), CircleShape).padding(5.dp),
+                  modifier = Modifier.background(Color(0xFFEF4444), CircleShape).padding(6.dp).size(26.dp),
                 )
               }
             }
