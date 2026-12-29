@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 /** Lets the player switch to software decoding for the current session after a decoder failure. */
@@ -325,7 +326,10 @@ class PlaybackService : MediaSessionService() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     val player = mediaSession?.player
-    if (player != null) {
+    val widgetAction = intent?.action?.takeIf { it.startsWith("com.example.widget.") }
+    if (player != null && widgetAction != null && player.mediaItemCount == 0) {
+      resumeLastForWidget(player)
+    } else if (player != null) {
       when (intent?.action) {
         com.example.widget.WidgetUpdater.ACTION_TOGGLE -> if (player.isPlaying) player.pause() else player.play()
         com.example.widget.WidgetUpdater.ACTION_NEXT -> player.seekToNextMediaItem()
@@ -333,6 +337,31 @@ class PlaybackService : MediaSessionService() {
       }
     }
     return super.onStartCommand(intent, flags, startId)
+  }
+
+  /** Widget pressed while nothing is loaded (app was closed): load the last played item and start it. */
+  private fun resumeLastForWidget(player: Player) {
+    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+      val entry =
+        runCatching {
+            (application as EncodalApplication).container.mediaRepository.lastPlayed.first()
+          }
+          .getOrNull() ?: return@launch
+      val item =
+        androidx.media3.common.MediaItem.Builder()
+          .setMediaId(entry.id.toString())
+          .setUri(android.net.Uri.parse(entry.uri))
+          .setMediaMetadata(
+            androidx.media3.common.MediaMetadata.Builder()
+              .setTitle(entry.title)
+              .setAlbumTitle(entry.folderName)
+              .build()
+          )
+          .build()
+      player.setMediaItem(item, entry.lastPositionMs)
+      player.prepare()
+      player.play()
+    }
   }
 
   override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
@@ -346,6 +375,10 @@ class PlaybackService : MediaSessionService() {
   }
 
   override fun onDestroy() {
+    runCatching {
+      com.example.widget.WidgetState.save(this, null, null, false, false)
+      com.example.widget.WidgetUpdater.refreshAll(this)
+    }
     mediaSession?.run {
       player.release()
       release()
