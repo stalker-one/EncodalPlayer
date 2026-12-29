@@ -486,6 +486,45 @@ private fun EncodalAppShell(
     }
   }
 
+  // Ask once, on first launch, for "All files access" so hidden folders, the Recycle Bin and
+  // deletes work for every file.
+  var askAllFiles by remember {
+    mutableStateOf(
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+        !android.os.Environment.isExternalStorageManager() &&
+        !context.getSharedPreferences("encodal_me", android.content.Context.MODE_PRIVATE).getBoolean("asked_all_files", false)
+    )
+  }
+  if (askAllFiles) {
+    androidx.compose.material3.AlertDialog(
+      onDismissRequest = {},
+      title = { Text("Allow access to all files") },
+      text = {
+        Text(
+          "Encodal Player needs All files access to show hidden folders, keep your library in sync, " +
+            "and move deleted files to the Recycle Bin."
+        )
+      },
+      confirmButton = {
+        androidx.compose.material3.TextButton(
+          onClick = {
+            context.getSharedPreferences("encodal_me", android.content.Context.MODE_PRIVATE).edit().putBoolean("asked_all_files", true).apply()
+            askAllFiles = false
+            requestAllFilesAccess(context)
+          }
+        ) { Text("Allow") }
+      },
+      dismissButton = {
+        androidx.compose.material3.TextButton(
+          onClick = {
+            context.getSharedPreferences("encodal_me", android.content.Context.MODE_PRIVATE).edit().putBoolean("asked_all_files", true).apply()
+            askAllFiles = false
+          }
+        ) { Text("Not now") }
+      },
+    )
+  }
+
   val tabs =
     listOf(
       TopLevelTab(LibraryRoute, R.string.nav_library, Icons.Filled.FolderOpen, Icons.Outlined.FolderOpen, "nav_library"),

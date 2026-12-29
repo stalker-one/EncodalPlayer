@@ -130,20 +130,27 @@ open class MediaStoreRepository(
   private val hiddenScope = CoroutineScope(SupervisorJob() + ioDispatcher)
   var onHiddenScanned: (() -> Unit)? = null
 
+  @Volatile private var hiddenGen = -1
+
   private fun hiddenFiles(base: List<DeviceMediaFile>): List<DeviceMediaFile> {
-    val stale = System.currentTimeMillis() - hiddenCachedAt > 5 * 60_000L
+    if (!HiddenMediaScanner.hasAccess()) return emptyList()
+    val stale =
+      System.currentTimeMillis() - hiddenCachedAt > 5 * 60_000L || hiddenGen != HiddenMediaScanner.generation
     if (stale && hiddenScanning.compareAndSet(false, true)) {
       hiddenScope.launch {
         try {
+          val gen = HiddenMediaScanner.generation
           hiddenCache = runCatching { HiddenMediaScanner.scan(base) }.getOrDefault(emptyList())
           hiddenCachedAt = System.currentTimeMillis()
+          hiddenGen = gen
           onHiddenScanned?.invoke()
         } finally {
           hiddenScanning.set(false)
         }
       }
     }
-    return hiddenCache
+    // Never show files that were deleted/moved since the last scan.
+    return hiddenCache.filter { f -> f.contentUri.startsWith("file:").not() || java.io.File(Uri.parse(f.contentUri).path ?: "").exists() }
   }
 
   open fun observeCategorizedMediaFolders(): Flow<List<DeviceMediaFolder>> =

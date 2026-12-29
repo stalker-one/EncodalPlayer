@@ -15,6 +15,13 @@ object HiddenMediaScanner {
   private val audio = setOf("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "wma", "amr")
   private val image = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic")
 
+  /** Bumped whenever a hidden file is deleted/moved so the cached scan is redone. */
+  @Volatile var generation: Int = 0
+
+  fun invalidate() {
+    generation++
+  }
+
   fun hasAccess(): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
 
