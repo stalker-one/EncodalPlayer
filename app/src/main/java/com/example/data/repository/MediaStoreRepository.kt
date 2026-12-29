@@ -56,7 +56,7 @@ data class DeviceMediaFile(
             MediaStoreItemType.IMAGE -> 3L
           }),
       uri = contentUri,
-      title = title.ifBlank { displayName.substringBeforeLast('.').ifBlank { "Media" } },
+      title = displayName.substringBeforeLast('.').ifBlank { title.ifBlank { "Media" } },
       folderName = folderName,
       mimeType = mimeType,
       durationMs = durationMs,
@@ -110,12 +110,16 @@ open class MediaStoreRepository(
 ) {
   constructor(context: Context) : this(context.contentResolver, Dispatchers.IO)
 
+  @Volatile var includeHidden: Boolean = false
+
   open suspend fun queryCategorizedMediaFolders(): List<DeviceMediaFolder> =
     withContext(ioDispatcher) {
       val videos = queryVideoFiles()
       val audio = queryAudioFiles()
       val images = queryImageFiles()
-      categorizeIntoFolders(videos + audio + images)
+      val base = videos + audio + images
+      val hidden = if (includeHidden) runCatching { HiddenMediaScanner.scan(base) }.getOrDefault(emptyList()) else emptyList()
+      categorizeIntoFolders(base + hidden)
     }
 
   open fun observeCategorizedMediaFolders(): Flow<List<DeviceMediaFolder>> =
@@ -227,7 +231,7 @@ open class MediaStoreRepository(
           val id = cursor.getLong(idCol)
           val displayName = cursor.safeString(nameCol).ifBlank { "Video_$id" }
           val rawTitle = cursor.safeString(titleCol)
-          val title = rawTitle.ifBlank { displayName.substringBeforeLast('.').ifBlank { displayName } }
+          val title = displayName.substringBeforeLast('.').ifBlank { rawTitle.ifBlank { displayName } }
           val durationMs = cursor.safeLong(durationCol).coerceAtLeast(0L)
           val sizeBytes = cursor.safeLong(sizeCol).coerceAtLeast(0L)
           val mimeType = cursor.safeString(mimeCol).ifBlank { "video/mp4" }
@@ -339,7 +343,7 @@ open class MediaStoreRepository(
           val id = cursor.getLong(idCol)
           val displayName = cursor.safeString(nameCol).ifBlank { "Audio_$id" }
           val rawTitle = cursor.safeString(titleCol)
-          val title = rawTitle.ifBlank { displayName.substringBeforeLast('.').ifBlank { displayName } }
+          val title = displayName.substringBeforeLast('.').ifBlank { rawTitle.ifBlank { displayName } }
           val durationMs = cursor.safeLong(durationCol).coerceAtLeast(0L)
           val sizeBytes = cursor.safeLong(sizeCol).coerceAtLeast(0L)
           val mimeType = cursor.safeString(mimeCol).ifBlank { "audio/mpeg" }
@@ -438,7 +442,7 @@ open class MediaStoreRepository(
           val id = cursor.getLong(idCol)
           val displayName = cursor.safeString(nameCol).ifBlank { "Image_$id" }
           val rawTitle = cursor.safeString(titleCol)
-          val title = rawTitle.ifBlank { displayName.substringBeforeLast('.').ifBlank { displayName } }
+          val title = displayName.substringBeforeLast('.').ifBlank { rawTitle.ifBlank { displayName } }
           val sizeBytes = cursor.safeLong(sizeCol).coerceAtLeast(0L)
           val mimeType = cursor.safeString(mimeCol).ifBlank { "image/jpeg" }
           val dateAdded = cursor.safeLong(dateCol).coerceAtLeast(0L)

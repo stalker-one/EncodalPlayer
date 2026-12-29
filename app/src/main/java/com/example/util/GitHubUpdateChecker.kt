@@ -88,7 +88,19 @@ object GitHubUpdateChecker {
 
         buildResult(tagName, releaseName, releaseNotes, htmlUrl, apkUrl, apkSize)
       } catch (e: Exception) {
-        UpdateCheckResult.Error(e.localizedMessage ?: "Could not check for updates. Check your connection.")
+        UpdateCheckResult.Error(
+          when (e) {
+            is java.net.UnknownHostException,
+            is java.net.ConnectException,
+            is java.net.NoRouteToHostException ->
+              "No internet connection. Connect to Wi-Fi or mobile data and try again."
+            is java.net.SocketTimeoutException ->
+              "The connection timed out. Please check your network and try again."
+            is javax.net.ssl.SSLException ->
+              "A secure connection couldn't be established. Check your date, time and network."
+            else -> "Something went wrong while checking for updates. Please try again."
+          }
+        )
       } finally {
         connection?.disconnect()
       }
