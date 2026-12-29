@@ -1117,6 +1117,7 @@ class PlayerViewModel(
   }
 
   fun onExitPlayerScreen() {
+    _uiState.update { it.copy(isLandscape = false) }
     persistCurrentProgress()
     if (!_uiState.value.backgroundPlayEnabled) {
       controller?.pause()
